@@ -71,6 +71,9 @@ Repository containing Android application patches (Disable Play Store updates, T
 - In-browser VPN button: `VpnButton` is attached with `Application.registerActivityLifecycleCallbacks` to activities whose class name contains `ChromeTabbedActivity`, as a pill on the window's decor view. No bytecode hooks into the obfuscated toolbar.
 - Change package name: only identifiers are renamed (package, permissions, every `;`-separated provider authority, task affinities, process names) plus Intune's `AppUtils.<clinit>` regex `<package>.*:privileged_process[0123]`. Component `android:name`/`targetActivity` stay: the app opens `com.microsoft.emmx.pdf.AnnotationActivity` (an alias) by that literal name. A provider authority left on the old package blocks installing next to the original app (INSTALL_FAILED_CONFLICTING_PROVIDER).
 
+- In-browser VPN crash safety: `CrashGuard` (browser process) records the first uncaught exception to `filesDir/edge_vpn/last_crash.txt` (shown and copyable in the settings screen) and counts early starts; after 2 starts that crashed within 20 s, the next start skips VPN routing and the button (safe mode). The VPN button attaches 2.5 s after resume, once the window has focus, to `android.R.id.content`.
+- CI builds two APKs per release: own package and original package (`-edge-package`), so a package-rename problem never leaves the user without a working build.
+
 ## Blunders
 - [2026-06-05] `morphe-cli` patch failed due to modified base APK → `morphe-data/tmp/` dirty from prior runs → Purge `morphe-data/tmp/*` before patching.
 - [2026-06-05] Patches showed "any package, any version" in Manager → None called `compatibleWith()` → Created `EdgeCompatibility.kt` with `compatibleWith(EDGE_COMPATIBILITY)` on all patches.

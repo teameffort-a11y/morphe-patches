@@ -56,6 +56,8 @@ public final class VpnSettingsActivity extends Activity {
     private Switch webrtcSwitch;
     private Switch javaSwitch;
     private Switch buttonSwitch;
+    private TextView crashView;
+    private LinearLayout crashRow;
     private LinearLayout chainSection;
 
     private final Runnable refresher = new Runnable() {
@@ -213,6 +215,23 @@ public final class VpnSettingsActivity extends Activity {
         root.addView(javaSwitch);
 
         root.addView(header("Diagnostics"));
+        crashView = text("", 12, false);
+        crashView.setTypeface(Typeface.MONOSPACE);
+        crashView.setTextIsSelectable(true);
+        crashRow = row(
+                button("Copy last crash", v -> {
+                    String c = CrashGuard.lastCrash(this);
+                    if (c == null) return;
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Browser crash", c));
+                    toast("Copied — paste it to whoever is helping you");
+                }),
+                button("Clear", v -> {
+                    CrashGuard.clearLastCrash(this);
+                    bind();
+                }));
+        root.addView(crashView);
+        root.addView(crashRow);
         root.addView(row(
                 button("Show log", v -> showLog()),
                 button("Clear log", v -> {
@@ -246,6 +265,15 @@ public final class VpnSettingsActivity extends Activity {
             binding = false;
         }
         chainSection.setVisibility(settings.isChain() ? View.VISIBLE : View.GONE);
+        String crash = CrashGuard.lastCrash(this);
+        crashView.setVisibility(crash == null ? View.GONE : View.VISIBLE);
+        crashRow.setVisibility(crash == null ? View.GONE : View.VISIBLE);
+        if (crash != null) {
+            String[] lines = crash.split("\n");
+            StringBuilder head = new StringBuilder("Last crash:\n");
+            for (int i = 0; i < Math.min(14, lines.length); i++) head.append(lines[i]).append('\n');
+            crashView.setText(head.toString());
+        }
         warpKeysView.setText(keyLine(Tunnel.WARP_CONFIG, "WARP identity", "SNI " + settings.warpSni()));
         exitKeysView.setText(keyLine(Tunnel.EXIT_CONFIG, "Exit identity (WARP2)", "SNI " + settings.chainExitSni()));
         wgKeysView.setText(keyLine(Tunnel.WG_CONFIG, "wg0.conf", null));

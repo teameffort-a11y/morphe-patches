@@ -43,6 +43,7 @@ import java.util.WeakHashMap;
 final class VpnButton implements Application.ActivityLifecycleCallbacks {
     private static final String VIEW_TAG = "edgevpn_button";
     private static final long REFRESH_MS = 2_000L;
+    private static final long ATTACH_DELAY_MS = 2_500L;
     private static final int GREEN = 0xFF2E7D32;
     private static final int AMBER = 0xFFF9A825;
     private static final int GREY = 0xFF616161;
@@ -69,21 +70,33 @@ final class VpnButton implements Application.ActivityLifecycleCallbacks {
     public void onActivityResumed(Activity a) {
         try {
             if (!isBrowserWindow(a)) return;
-            TextView pill = attach(a);
+            stop(a);
+            // Start late, once the browser has drawn its window: never during its startup.
             Runnable r = new Runnable() {
+                private TextView pill;
+
                 @Override
                 public void run() {
                     try {
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        if (pill == null) {
+                            if (!a.hasWindowFocus()) {
+                                main.postDelayed(this, 500L);
+                                return;
+                            }
+                            pill = attach(a);
+                            if (pill == null) return;
+                        }
                         update(a, pill);
                     } catch (Throwable t) {
-                        VpnLog.w("button: update failed: " + t);
+                        VpnLog.w("button: " + t);
+                        return;
                     }
                     main.postDelayed(this, REFRESH_MS);
                 }
             };
-            stop(a);
             refreshers.put(a, r);
-            main.post(r);
+            main.postDelayed(r, ATTACH_DELAY_MS);
         } catch (Throwable t) {
             VpnLog.e("button: cannot attach", t);
         }
@@ -112,7 +125,13 @@ final class VpnButton implements Application.ActivityLifecycleCallbacks {
     // ── the pill ────────────────────────────────────────────────────────────
 
     private TextView attach(Activity a) {
-        ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+        // The activity's content area (a FrameLayout), not the window's decor view.
+        View content = a.findViewById(android.R.id.content);
+        if (!(content instanceof FrameLayout)) {
+            VpnLog.w("button: no FrameLayout content area, not attached");
+            return null;
+        }
+        ViewGroup decor = (ViewGroup) content;
         View existing = decor.findViewWithTag(VIEW_TAG);
         if (existing instanceof TextView) return (TextView) existing;
 
