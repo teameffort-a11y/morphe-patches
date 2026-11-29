@@ -59,6 +59,42 @@
 
 <!-- PATCHES_END -->
 
+## 🛡️ In-browser VPN
+
+An Opera-style VPN for Edge only: Edge's traffic goes through a private SOCKS5 port on
+`127.0.0.1` served by a bundled [usque](https://github.com/Diniboy1123/usque) build
+(MASQUE). No system VPN slot is used, so another VPN app can run alongside it.
+
+- **WARP** (one hop): register a Cloudflare WARP identity in the app; HTTP/2 over TCP 443 by
+  default (QUIC selectable), MTU 1280, fixed 1350-byte QUIC packets, keepalive/reconnect and
+  DoH + DNSSEC defaults from rethink-app-masque.
+- **Chain**: WARP → your WireGuard server (paste `wg0.conf`) → a second WARP identity as exit,
+  all nested in one `usque chain` process; wg0's MTU is fitted inside WARP1 automatically.
+- **Fail-closed**: one fixed proxy, no direct fallback; local DNS, QUIC and non-proxied WebRTC
+  UDP are off; Edge's own background requests use the same proxy (each toggleable).
+- **Keys** sealed with Android Keystore (AES-GCM) and passed to usque through stdin only.
+
+Open it from the **Browser VPN** launcher icon or by long-pressing Edge's icon. Turn it on
+(it registers WARP for you), then tap **Restart Edge now**. "Test connection" shows the exit IP
+and Cloudflare colo. arm64 devices only.
+
+How it hooks in: `org.chromium.base.CommandLine.init` gets `--proxy-server=socks5://127.0.0.1:<port>`
+(plus the leak guards) before Chromium's native library loads; `ProxyChangeListener.getProperty`
+reports the same proxy; `libusque.so` ships in `lib/arm64-v8a` (SHA-256 pinned) and runs as a
+child process of the browser with a watchdog.
+
+### CI: building and deploying the patched APK
+
+- **Build patched Edge APK** (`build-patched-apk.yml`) runs after every release, or by hand. It
+  patches the base APK from the `edge-base` release (`edge_base.apk`/`.apkm`) or a URL you
+  give it, signs it with your release key, verifies the signature and the pinned `libusque.so`,
+  and attaches `edge-patched-<version>-arm64.apk` (+ `.sha256`, build provenance) to the release.
+- **Generate release keystore**: run once, save the four `RELEASE_*` secrets.
+- **Build libusque.so**: rebuilds the binary from usque source and opens a PR (enable
+  *Settings → Actions → Allow GitHub Actions to create pull requests*).
+- Security: CodeQL, gitleaks, Semgrep, OSV-Scanner, dependency review, mobsfscan, detekt
+  (see [SECURITY.md](SECURITY.md)).
+
 ## 🚀 One-Click Build & Deploy
 
 Automate patch compilation, cache clearing, base APK patching, signing, and device installation:

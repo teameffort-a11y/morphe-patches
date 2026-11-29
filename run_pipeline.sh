@@ -129,7 +129,7 @@ fi
 # (broken ApkBundle.loadApkDirectory). Pass absolute paths until the bundled CLI includes 2.1.1.
 BASE_APK=$(realpath "$BASE_APK")
 
-echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates & news notifications)...${NC}"
+echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates, news notifications & In-browser VPN)...${NC}"
 
 if [ -n "$DEVICE_SERIAL" ]; then
     echo -e "${YELLOW}🗑️ Uninstalling previous Edge packages to prevent signature conflicts...${NC}"
@@ -154,6 +154,7 @@ set +e
     -e "Telemetry elimination" \
     -e "Copilot feature toggle" \
     -e "Disable news notifications" \
+    -e "In-browser VPN" \
     -p "$MPP_FILE" \
     -o "$OUTPUT_APK" \
     "$BASE_APK"

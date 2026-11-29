@@ -1,0 +1,37 @@
+name: MobSF
+
+# Mobile security static scan (mobsfscan) of the extension code that runs inside Edge.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 23 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  mobsfscan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run mobsfscan
+        run: |
+          pip install --quiet mobsfscan
+          mobsfscan extensions/ --sarif --output results.sarif || true
+      - if: always() && hashFiles('results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif
+          category: mobsfscan

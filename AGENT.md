@@ -17,6 +17,7 @@ Repository containing Android application patches (Disable Play Store updates, T
 ├── sync_version.py               # Version synchronization script
 ├── run_pipeline.sh               # One-click build, patch, sign, install, and launch script
 ├── documentation/                # Cloned Morphe patcher developer documentation
+├── extensions/edgevpn/           # Java extension merged into Edge by the In-browser VPN patch
 └── patches/                      # Patches source code
     └── src/main/kotlin/app/morphe/patches/all/misc/
         ├── EdgeCompatibility.kt  # Shared Compatibility constant for com.microsoft.emmx
@@ -24,6 +25,7 @@ Repository containing Android application patches (Disable Play Store updates, T
         ├── notifications/        # Disable news & weather push notifications patch
         ├── packagename/          # Change package name resource patch (configurable string option)
         ├── telemetry/            # Telemetry & tracking elimination patch (OneDS, Adjust, AppCenter)
+        ├── vpn/                  # In-browser VPN patch (usque WARP / chain over local SOCKS5)
         └── updates/              # Disable Play Store updates patch
 
 ## Conventions
@@ -62,6 +64,10 @@ Repository containing Android application patches (Disable Play Store updates, T
 - CLI install/patch: `./run_pipeline.sh` (stable) or `./run_pipeline.sh --canary`; the script auto-selects a Java 21+ binary and supports `.apk`/`.apkm` bases.
 - Obfuscation rule: Avoid matching obfuscated classes (`Lerh`, `Lkrh`) to prevent update fragility.
 
+- In-browser VPN: Edge keeps `org.chromium.base.CommandLine` and `org.chromium.net.ProxyChangeListener` unobfuscated (members are obfuscated: on 151/157 `init`=`d([String])V`, `appendSwitchWithValue`=`a(String,String)V`, singleton field `d`). The patch resolves them by signature, pins the names into `ChromiumFlags`, and calls `EdgeVpn.onCommandLineInit()` before every `return-void` of `init` (replacing the return in place so branch labels and the synchronized try range stay intact). Before native load the switches stay in Java and reach native at library load. Application hooks: `SplitChromeApplication.attachBaseContext` (routing decided once per process) and `onMAMCreate` (Intune wraps `onCreate`). Renderers create the Application too, so every hook is gated on `Application.getProcessName() == packageName`.
+- In-browser VPN binary: `patches/src/main/resources/edgevpn/arm64-v8a/libusque.so` (+ `.sha256`) is copied to `lib/arm64-v8a/` with `extractNativeLibs="true"` (W^X: only the native lib dir is executable) and its SHA-256 is pinned into `UsqueBinary.pinnedSha256()`. Rebuild it with the Build libusque.so workflow.
+- In-browser VPN mode and routing (on/off, port, leak toggles) apply on an Edge restart (`RestartActivity`, own process); SNI, transport, flags and keys apply on a tunnel restart.
+
 ## Blunders
 - [2026-06-05] `morphe-cli` patch failed due to modified base APK → `morphe-data/tmp/` dirty from prior runs → Purge `morphe-data/tmp/*` before patching.
 - [2026-06-05] Patches showed "any package, any version" in Manager → None called `compatibleWith()` → Created `EdgeCompatibility.kt` with `compatibleWith(EDGE_COMPATIBILITY)` on all patches.
@@ -81,4 +87,4 @@ Repository containing Android application patches (Disable Play Store updates, T
 - [2026-11-14] Copilot fingerprint matched unrelated `<clinit>` methods containing `msEdgeMobileCopilotMode` (`Ltie;` on 157, `Lzla;` on 159) → Patch aborted with "No Copilot feature flag methods found" → Restrict the fingerprint to `()Z` methods.
 - [2026-11-14] `ChangePackageNamePatch` rewrote the manifest `package` attribute twice because `getElementsByTagName("*")` includes the root element → `com.microsoft.emmx.morphe.morphe` → Skip the root `package` attribute in the replacement loop.
 - [2026-11-14] Copilot patch forced every `()Z` method to false, including `e()`/`n()` (157) and `d()`/`m()` (159), which are the Edge sign-in state and its negation → Sign-in and sign-out checks both reported false → Detect methods that only call `EdgeAccountManager.b().l()Z`, skip them and their single-reference negations; 13 flags remain disabled, 2 helpers preserved.
-
+- [2026-11-29] `Matcher.appendReplacement(StringBuilder, ...)` in the VPN extension compiles against android.jar 36 but is API 34+ → NoSuchMethodError on Android 10-13 → Use `StringBuffer`; check extension code with `javac --release 8` (java.* APIs Android 10 has).
