@@ -9,7 +9,7 @@ import android.widget.Toast;
 
 /** What the settings screen and the in-browser button share: status, on/off, restart needs. */
 final class VpnControl {
-    enum State { OFF, OFF_RESTART_TO_APPLY, NEEDS_KEYS, CONNECTING, ON, DOWN }
+    enum State { OFF, OFF_RESTART_TO_APPLY, NEEDS_KEYS, CONNECTING, ON, DOWN, SAFE_MODE }
 
     private VpnControl() {
     }
@@ -17,6 +17,7 @@ final class VpnControl {
     static State state(Context c) {
         VpnSettings s = VpnSettings.get(c);
         Tunnel t = Tunnel.get();
+        if (CrashGuard.safeMode()) return State.SAFE_MODE;
         if (!EdgeVpn.routed()) {
             if (!s.enabled()) return State.OFF;
             return s.keysReady(c) ? State.OFF_RESTART_TO_APPLY : State.NEEDS_KEYS;
@@ -28,6 +29,8 @@ final class VpnControl {
     static String describe(Context c, State st) {
         VpnSettings s = VpnSettings.get(c);
         switch (st) {
+            case SAFE_MODE:
+                return "Safe mode — the browser crashed " + CrashGuard.MAX_FAILED_STARTS + " times while starting, so the VPN is off for this start. See \"Last crash\" below; restart the browser to try again.";
             case OFF:
                 return "Off — the browser connects directly";
             case OFF_RESTART_TO_APPLY:

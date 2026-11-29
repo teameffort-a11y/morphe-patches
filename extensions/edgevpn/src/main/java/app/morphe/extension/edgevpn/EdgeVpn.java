@@ -59,8 +59,11 @@ public final class EdgeVpn {
             context = base;
             mainProcess = true;
             VpnLog.init(base);
+            CrashGuard.onBrowserStart(base);
             VpnSettings s = VpnSettings.get(base);
-            if (s.routingWanted(base)) {
+            if (CrashGuard.safeMode()) {
+                VpnLog.w("startup: safe mode after repeated early crashes, VPN routing and button off for this start");
+            } else if (s.routingWanted(base)) {
                 Routing r = new Routing(s, base);
                 routing = r;
                 VpnLog.i("startup: routing on, mode " + s.mode() + ", SOCKS 127.0.0.1:" + r.port);
@@ -97,6 +100,8 @@ public final class EdgeVpn {
                 if (!commandLineSeen) VpnLog.w("startup: CommandLine.init has not run yet, switches will follow it");
                 Tunnel.get().startSession(ctx);
             }
+            CrashGuard.markHealthyLater(ctx);
+            if (CrashGuard.safeMode()) return;
             Shortcuts.publish(ctx);
             if (app != null) VpnButton.install(app);
         } catch (Throwable t) {

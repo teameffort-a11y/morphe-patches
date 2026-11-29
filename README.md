@@ -81,6 +81,12 @@ An Opera-style VPN for the browser only: its traffic goes through a private SOCK
 Open the full settings from the button, the **Browser VPN** launcher icon or a long-press on the
 app icon. Turn it on (it registers WARP for you), then tap **Restart the browser now**.
 
+### 🩺 If the browser does not start
+
+The VPN code records any crash: open **Browser VPN** (launcher icon) → Diagnostics → **Copy last
+crash**. After 2 starts in a row that crash early, the next start runs in **safe mode** (VPN
+routing and the in-browser button off for that start), so a crash loop clears itself.
+
 ### 📦 Own package name
 
 **Change package name** (on by default) installs the patched browser as `app.vela.browser`
@@ -97,8 +103,9 @@ child process of the browser with a watchdog.
 ### CI: building and deploying the patched APK
 
 - **Build patched APK** (`build-patched-apk.yml`) runs after every release, or by hand, and attaches
-  `vela-browser-<version>-arm64-debug.apk` (+ `.sha256`, build provenance) to the release on the
-  Releases page. Base: a URL you give it, or a `base-apk` release (`browser_base.apk`/`.apkm`/`.xapk`)
+  two debug APKs (+ `.sha256`, build provenance) to the release on the Releases page:
+  `vela-browser-<version>-arm64-debug.apk` (own package `app.vela.browser`, installs next to the
+  original) and `vela-browser-<version>-arm64-edge-package-debug.apk` (original package, replaces it). Base: a URL you give it, or a `base-apk` release (`browser_base.apk`/`.apkm`/`.xapk`)
   for a full build of the current version; with nothing uploaded it starts from upstream's published
   Edge 151 build (SHA-256 pinned) and adds the VPN and package-name patches on top. Signed with a
   stable debug key kept in the Actions cache (or your `RELEASE_*` key if set).
