@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.2...v1.1.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* renamed browser (app.vela.browser) stuck on the splash screen ([7999ab6](https://github.com/teameffort-a11y/morphe-patches/commit/7999ab6fae566cf0cfc62a5fce3877d55cdc3576))
+
 ## [1.1.2](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.1...v1.1.2) (2026-11-29)
 
 
