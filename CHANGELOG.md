@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.1...v1.1.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* crash report in Download/, control APK to isolate startup crashes ([c3c94a5](https://github.com/teameffort-a11y/morphe-patches/commit/c3c94a566fae4cd101116fa101856b3c8c205cb9))
+
 ## [1.1.1](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.0...v1.1.1) (2026-11-29)
 
 

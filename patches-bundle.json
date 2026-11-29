@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T08:35:39",
-  "description": "## [1.1.1](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.0...v1.1.1) (2026-11-29)\n\n\n### Bug Fixes\n\n* browser stuck on the splash screen — crash record, safe mode, safer VPN button ([580151e](https://github.com/teameffort-a11y/morphe-patches/commit/580151efbe61d2fb80211c5ce605f50b22541d78))",
-  "download_url": "https://github.com/teameffort-a11y/morphe-patches/releases/download/v1.1.1/patches-1.1.1.mpp",
+  "created_at": "2026-11-29T15:48:37",
+  "description": "## [1.1.2](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.1...v1.1.2) (2026-11-29)\n\n\n### Bug Fixes\n\n* crash report in Download/, control APK to isolate startup crashes ([c3c94a5](https://github.com/teameffort-a11y/morphe-patches/commit/c3c94a566fae4cd101116fa101856b3c8c205cb9))",
+  "download_url": "https://github.com/teameffort-a11y/morphe-patches/releases/download/v1.1.2/patches-1.1.2.mpp",
   "signature_download_url": "",
-  "version": "1.1.1"
+  "version": "1.1.2"
 }
