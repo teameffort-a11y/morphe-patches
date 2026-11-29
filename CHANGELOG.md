@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.0...v1.1.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* browser stuck on the splash screen — crash record, safe mode, safer VPN button ([580151e](https://github.com/teameffort-a11y/morphe-patches/commit/580151efbe61d2fb80211c5ce605f50b22541d78))
+
 # [1.1.0](https://github.com/teameffort-a11y/morphe-patches/compare/v1.0.0...v1.1.0) (2026-11-29)
 
 

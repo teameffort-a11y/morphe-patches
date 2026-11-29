@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T08:07:32",
-  "description": "# [1.1.0](https://github.com/teameffort-a11y/morphe-patches/compare/v1.0.0...v1.1.0) (2026-11-29)\n\n\n### Features\n\n* in-browser VPN button, own package name (app.vela.browser) ([d2b5ea5](https://github.com/teameffort-a11y/morphe-patches/commit/d2b5ea5cf23f272ca3c7ba56999317e60904a183))",
-  "download_url": "https://github.com/teameffort-a11y/morphe-patches/releases/download/v1.1.0/patches-1.1.0.mpp",
+  "created_at": "2026-11-29T08:35:39",
+  "description": "## [1.1.1](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.0...v1.1.1) (2026-11-29)\n\n\n### Bug Fixes\n\n* browser stuck on the splash screen — crash record, safe mode, safer VPN button ([580151e](https://github.com/teameffort-a11y/morphe-patches/commit/580151efbe61d2fb80211c5ce605f50b22541d78))",
+  "download_url": "https://github.com/teameffort-a11y/morphe-patches/releases/download/v1.1.1/patches-1.1.1.mpp",
   "signature_download_url": "",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }
