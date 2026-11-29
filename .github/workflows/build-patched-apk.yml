@@ -248,15 +248,17 @@ jobs:
         run: |
           set -eu
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          "$bt/apksigner" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
-          badging=$("$bt/aapt" dump badging "$APK")
-          echo "$badging" | grep -E "^package:"
-          echo "$badging" | grep -q "native-code: .*'arm64-v8a'" || { echo "::error::no arm64-v8a native code"; exit 1; }
-          # The VPN binary is in the APK and is exactly the pinned build.
-          unzip -p "$APK" lib/arm64-v8a/libusque.so | sha256sum | cut -d' ' -f1 > /tmp/so.sha
+          echo "build-tools: $bt"
+          # Signature must verify (fails the job otherwise).
+          "$bt/apksigner" verify --print-certs "$APK" > signer.txt
+          grep -E 'Signer #1 certificate (DN|SHA-256)' signer.txt || cat signer.txt
+          # Package and version (informational; aapt is gone from newer build-tools).
+          if [ -x "$bt/aapt2" ]; then "$bt/aapt2" dump badging "$APK" 2>/dev/null | grep -E '^package:' || true; fi
+          # arm64 native code and the VPN binary, read straight from the zip.
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/' || { echo "::error::no arm64-v8a native code"; exit 1; }
+          got=$(unzip -p "$APK" lib/arm64-v8a/libusque.so | sha256sum | cut -d' ' -f1)
           expected=$(cut -d' ' -f1 patches/src/main/resources/edgevpn/arm64-v8a/libusque.so.sha256)
-          test "$(cat /tmp/so.sha)" = "$expected" || { echo "::error::libusque.so in the APK does not match the pinned build"; exit 1; }
-          unzip -p "$APK" AndroidManifest.xml > /dev/null
+          test "$got" = "$expected" || { echo "::error::libusque.so in the APK ($got) does not match the pinned build ($expected)"; exit 1; }
           sha256sum "$APK" | tee "$APK.sha256"
           {
             echo "### $APK"
