@@ -96,12 +96,12 @@ child process of the browser with a watchdog.
 
 ### CI: building and deploying the patched APK
 
-- **Build patched APK** (`build-patched-apk.yml`) runs after every release, or by hand. It takes
-  the unpatched app from a URL you give it, a `base-apk` release (`browser_base.apk`/`.apkm`/`.xapk`),
-  or downloads it from APKPure (EFF's apkeep) at the version the patches target. It signs it (a
-  stable debug key kept in the Actions cache, or your `RELEASE_*` key if set), verifies the
-  signature and the pinned `libusque.so`, and attaches `vela-browser-<version>-arm64-debug.apk`
-  (+ `.sha256`, build provenance) to the release on the Releases page.
+- **Build patched APK** (`build-patched-apk.yml`) runs after every release, or by hand, and attaches
+  `vela-browser-<version>-arm64-debug.apk` (+ `.sha256`, build provenance) to the release on the
+  Releases page. Base: a URL you give it, or a `base-apk` release (`browser_base.apk`/`.apkm`/`.xapk`)
+  for a full build of the current version; with nothing uploaded it starts from upstream's published
+  Edge 151 build (SHA-256 pinned) and adds the VPN and package-name patches on top. Signed with a
+  stable debug key kept in the Actions cache (or your `RELEASE_*` key if set).
 - **Generate release keystore** (optional): run once and save the four `RELEASE_*` secrets for a
   permanent key; without them the debug key is used.
 - **Build libusque.so**: rebuilds the binary from usque source and opens a PR (enable
