@@ -55,7 +55,14 @@ public final class EdgeVpn {
     public static void attachBaseContext(Context base) {
         try {
             if (base == null || context != null) return;
-            if (!isMainProcess(base)) return;
+            if (!isMainProcess(base)) {
+                // Non-sandboxed helper processes (GPU, network, ...) get the crash record too.
+                if (!android.os.Process.isIsolated()) {
+                    String name = Application.getProcessName();
+                    CrashGuard.installRecorder(base, name == null ? "?" : name);
+                }
+                return;
+            }
             context = base;
             mainProcess = true;
             VpnLog.init(base);
