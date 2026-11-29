@@ -68,6 +68,9 @@ Repository containing Android application patches (Disable Play Store updates, T
 - In-browser VPN binary: `patches/src/main/resources/edgevpn/arm64-v8a/libusque.so` (+ `.sha256`) is copied to `lib/arm64-v8a/` with `extractNativeLibs="true"` (W^X: only the native lib dir is executable) and its SHA-256 is pinned into `UsqueBinary.pinnedSha256()`. Rebuild it with the Build libusque.so workflow.
 - In-browser VPN mode and routing (on/off, port, leak toggles) apply on an Edge restart (`RestartActivity`, own process); SNI, transport, flags and keys apply on a tunnel restart.
 
+- In-browser VPN button: `VpnButton` is attached with `Application.registerActivityLifecycleCallbacks` to activities whose class name contains `ChromeTabbedActivity`, as a pill on the window's decor view. No bytecode hooks into the obfuscated toolbar.
+- Change package name: only identifiers are renamed (package, permissions, every `;`-separated provider authority, task affinities, process names) plus Intune's `AppUtils.<clinit>` regex `<package>.*:privileged_process[0123]`. Component `android:name`/`targetActivity` stay: the app opens `com.microsoft.emmx.pdf.AnnotationActivity` (an alias) by that literal name. A provider authority left on the old package blocks installing next to the original app (INSTALL_FAILED_CONFLICTING_PROVIDER).
+
 ## Blunders
 - [2026-06-05] `morphe-cli` patch failed due to modified base APK → `morphe-data/tmp/` dirty from prior runs → Purge `morphe-data/tmp/*` before patching.
 - [2026-06-05] Patches showed "any package, any version" in Manager → None called `compatibleWith()` → Created `EdgeCompatibility.kt` with `compatibleWith(EDGE_COMPATIBILITY)` on all patches.
@@ -88,3 +91,4 @@ Repository containing Android application patches (Disable Play Store updates, T
 - [2026-11-14] `ChangePackageNamePatch` rewrote the manifest `package` attribute twice because `getElementsByTagName("*")` includes the root element → `com.microsoft.emmx.morphe.morphe` → Skip the root `package` attribute in the replacement loop.
 - [2026-11-14] Copilot patch forced every `()Z` method to false, including `e()`/`n()` (157) and `d()`/`m()` (159), which are the Edge sign-in state and its negation → Sign-in and sign-out checks both reported false → Detect methods that only call `EdgeAccountManager.b().l()Z`, skip them and their single-reference negations; 13 flags remain disabled, 2 helpers preserved.
 - [2026-11-29] `Matcher.appendReplacement(StringBuilder, ...)` in the VPN extension compiles against android.jar 36 but is API 34+ → NoSuchMethodError on Android 10-13 → Use `StringBuffer`; check extension code with `javac --release 8` (java.* APIs Android 10 has).
+- [2026-11-29] `ChangePackageNamePatch` matched whole attribute values, so `ChromeBrowserProvider`'s `a;b;c` authority list kept two old-package entries (install conflict next to the original), and it renamed the PDF alias the code opens by name → Rename per `;` entry and skip component names.

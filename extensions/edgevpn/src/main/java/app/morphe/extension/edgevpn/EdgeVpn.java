@@ -98,6 +98,7 @@ public final class EdgeVpn {
                 Tunnel.get().startSession(ctx);
             }
             Shortcuts.publish(ctx);
+            if (app != null) VpnButton.install(app);
         } catch (Throwable t) {
             Log.e(TAG, "onApplicationCreate", t);
         }

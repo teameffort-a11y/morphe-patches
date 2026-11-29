@@ -55,6 +55,11 @@ public final class VpnSettings {
     public boolean blockLocalDns() { return p.getBoolean("block_local_dns", true); }
     public boolean webrtcProtection() { return p.getBoolean("webrtc_protection", true); }
     public boolean routeJavaTraffic() { return p.getBoolean("route_java_traffic", true); }
+    /** The floating VPN button inside the browser window. */
+    public boolean showBrowserButton() { return p.getBoolean("show_browser_button", true); }
+    /** Button position: fraction of the window height (0..1) and screen side. */
+    public float buttonY() { return p.getFloat("button_y", 0.38f); }
+    public boolean buttonLeft() { return p.getBoolean("button_left", false); }
 
     public boolean isChain() { return MODE_CHAIN.equals(mode()); }
     public boolean useHttp2() { return !TRANSPORT_QUIC.equals(transport()); }
@@ -118,6 +123,8 @@ public final class VpnSettings {
         public Editor blockLocalDns(boolean v) { e.putBoolean("block_local_dns", v); return this; }
         public Editor webrtcProtection(boolean v) { e.putBoolean("webrtc_protection", v); return this; }
         public Editor routeJavaTraffic(boolean v) { e.putBoolean("route_java_traffic", v); return this; }
+        public Editor showBrowserButton(boolean v) { e.putBoolean("show_browser_button", v); return this; }
+        public Editor buttonPosition(float y, boolean left) { e.putFloat("button_y", y); e.putBoolean("button_left", left); return this; }
 
         /** Synchronous: the settings must be on disk before an Edge restart kills the process. */
         public boolean commit() { return e.commit(); }
