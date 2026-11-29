@@ -83,8 +83,11 @@ app icon. Turn it on (it registers WARP for you), then tap **Restart the browser
 
 ### 🩺 If the browser does not start
 
-The VPN code records any crash: open **Browser VPN** (launcher icon) → Diagnostics → **Copy last
-crash**. After 2 starts in a row that crash early, the next start runs in **safe mode** (VPN
+Any crash is saved to **Download/vela-browser-crash-….txt** (open it in your Files app, even if the
+browser never starts) and shown in **Browser VPN** (launcher icon) → Diagnostics → **Copy last
+crash**. Each release also has a `-control-debug.apk`: the same base without the VPN and package-name
+patches, signed with the same key. If the control also fails on a phone, the base build is the
+problem; if it works, install the `-edge-package` build over it to test the VPN patch alone. After 2 starts in a row that crash early, the next start runs in **safe mode** (VPN
 routing and the in-browser button off for that start), so a crash loop clears itself.
 
 ### 📦 Own package name

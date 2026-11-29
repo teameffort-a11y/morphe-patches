@@ -1,7 +1,11 @@
 package app.morphe.extension.edgevpn;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.provider.MediaStore;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -9,6 +13,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -43,9 +48,63 @@ final class CrashGuard {
     private CrashGuard() {
     }
 
+    /**
+     * Any process that may write files (not the sandboxed renderers), from attachBaseContext:
+     * records its first uncaught exception.
+     */
+    static void installRecorder(Context base, String process) {
+        if (recorderInstalled) return;
+        recorderInstalled = true;
+        final Context ctx = base;
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try {
+                String report = report(process, thread, error);
+                byte[] bytes = report.getBytes(StandardCharsets.UTF_8);
+                try (FileOutputStream out = new FileOutputStream(new File(VpnPaths.dir(ctx), CRASH_FILE))) {
+                    out.write(bytes);
+                }
+                exportToDownloads(ctx, bytes);
+            } catch (Throwable ignored) {
+                // Never let the recorder hide the real crash.
+            }
+            if (previous != null) previous.uncaughtException(thread, error);
+        });
+    }
+
+    private static String report(String process, Thread thread, Throwable error) {
+        StringWriter sw = new StringWriter();
+        PrintWriter pw = new PrintWriter(sw);
+        pw.println(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
+                + "  process " + process + "  thread " + thread.getName());
+        pw.println("Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + "), "
+                + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+        error.printStackTrace(pw);
+        pw.flush();
+        return sw.toString();
+    }
+
+    /** A copy in the public Download folder, readable in any Files app even if the browser never starts. */
+    private static void exportToDownloads(Context ctx, byte[] bytes) {
+        try {
+            ContentResolver cr = ctx.getContentResolver();
+            ContentValues v = new ContentValues();
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, "vela-browser-crash-" + stamp + ".txt");
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return;
+            try (OutputStream out = cr.openOutputStream(uri)) {
+                if (out != null) out.write(bytes);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Main browser process, from attachBaseContext, before anything else of ours runs. */
     static void onBrowserStart(Context base) {
-        installRecorder(base);
+        installRecorder(base, base.getPackageName());
         SharedPreferences p = base.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int failed = p.getInt(K_FAILED_STARTS, 0);
         safeMode = failed >= MAX_FAILED_STARTS;
@@ -68,31 +127,6 @@ final class CrashGuard {
 
     static boolean safeMode() {
         return safeMode;
-    }
-
-    private static void installRecorder(Context base) {
-        if (recorderInstalled) return;
-        recorderInstalled = true;
-        final File file = new File(VpnPaths.dir(base), CRASH_FILE);
-        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            try {
-                StringWriter sw = new StringWriter();
-                PrintWriter pw = new PrintWriter(sw);
-                pw.println(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
-                        + "  process " + android.app.Application.getProcessName() + "  thread " + thread.getName());
-                pw.println("Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + "), "
-                        + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
-                error.printStackTrace(pw);
-                pw.flush();
-                try (FileOutputStream out = new FileOutputStream(file)) {
-                    out.write(sw.toString().getBytes(StandardCharsets.UTF_8));
-                }
-            } catch (Throwable ignored) {
-                // Never let the recorder hide the real crash.
-            }
-            if (previous != null) previous.uncaughtException(thread, error);
-        });
     }
 
     /** The last recorded crash, or null. */

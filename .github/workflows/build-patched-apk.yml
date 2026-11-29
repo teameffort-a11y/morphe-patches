@@ -215,7 +215,7 @@ jobs:
             { echo "SIGN_PASS=android"; echo "SIGN_ALIAS=debug"; echo "SIGN_KEY_PASS=android"; } >> "$GITHUB_ENV"
           fi
 
-      - name: Patch and sign (own package + original package)
+      - name: Patch and sign (own package, original package, control)
         run: |
           set -eu
           compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
@@ -224,17 +224,26 @@ jobs:
           if [ "${PATCH_MODE:-full}" = on-top ]; then version="$BASE_VERSION"; fi
           suffix=""; [ "$SIGNING" = debug ] && suffix="-debug"
           apks=""
-          # Two builds: with its own package (installs next to the original app) and with
-          # the original package (replaces it). If one misbehaves, the other is there.
-          for variant in own original; do
-            if [ "$variant" = own ]; then apk="$out-$version-arm64$suffix.apk"; else apk="$out-$version-arm64-edge-package$suffix.apk"; fi
+          # Three builds, all signed with the same key:
+          #   own       own package (installs next to the original app)
+          #   original  original package (replaces it)
+          #   control   original package WITHOUT the VPN and package-name patches: if it
+          #             also fails on a phone, the base build is the problem, not the VPN.
+          for variant in own original control; do
+            case "$variant" in
+              own) apk="$out-$version-arm64$suffix.apk" ;;
+              original) apk="$out-$version-arm64-edge-package$suffix.apk" ;;
+              control) apk="$out-$version-arm64-control$suffix.apk" ;;
+            esac
             set --
             if [ "${PATCH_MODE:-full}" = on-top ]; then
-              # The prebuilt already has the other patches; add only ours.
-              set -- -f --exclusive -e "In-browser VPN"
+              # The prebuilt already has the other patches; add only ours (control: none).
+              set -- -f --exclusive
+              [ "$variant" != control ] && set -- "$@" -e "In-browser VPN"
               [ "$variant" = own ] && set -- "$@" -e "Change package name"
             else
-              [ "$variant" = original ] && set -- -d "Change package name"
+              [ "$variant" != own ] && set -- -d "Change package name"
+              [ "$variant" = control ] && set -- "$@" -d "In-browser VPN"
             fi
             echo "::group::$apk"
             java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch "$@" \
@@ -267,8 +276,13 @@ jobs:
             pkg=""
             if [ -x "$bt/aapt2" ]; then pkg=$("$bt/aapt2" dump badging "$apk" 2>/dev/null | grep -oP "^package: name='\K[^']+" || true); fi
             unzip -l "$apk" | grep -q 'lib/arm64-v8a/' || { echo "::error::$apk: no arm64-v8a native code"; exit 1; }
-            got=$(unzip -p "$apk" lib/arm64-v8a/libusque.so | sha256sum | cut -d' ' -f1)
-            test "$got" = "$expected" || { echo "::error::$apk: libusque.so ($got) does not match the pinned build ($expected)"; exit 1; }
+            case "$apk" in
+              *-control*) ;;  # no VPN in the control build
+              *)
+                got=$(unzip -p "$apk" lib/arm64-v8a/libusque.so | sha256sum | cut -d' ' -f1)
+                test "$got" = "$expected" || { echo "::error::$apk: libusque.so ($got) does not match the pinned build ($expected)"; exit 1; }
+                ;;
+            esac
             sha256sum "$apk" | tee "$apk.sha256"
             echo "- \`$apk\` package \`${pkg:-?}\`, sha256 \`$(cut -d' ' -f1 "$apk.sha256")\`" >> "$GITHUB_STEP_SUMMARY"
           done
