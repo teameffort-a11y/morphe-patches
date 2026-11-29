@@ -29,8 +29,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The browser VPN's settings, opened from the "Browser VPN" launcher icon or Edge's long-press
- * shortcut. Built in code: an extension adds classes to Edge, not resources.
+ * The browser VPN's settings, opened from the "Browser VPN" launcher icon, the browser's long-press
+ * shortcut. Built in code: an extension adds classes to the app, not resources.
  */
 public final class VpnSettingsActivity extends Activity {
     private static final long REFRESH_MS = 1_500L;
@@ -55,6 +55,7 @@ public final class VpnSettingsActivity extends Activity {
     private Switch dnsSwitch;
     private Switch webrtcSwitch;
     private Switch javaSwitch;
+    private Switch buttonSwitch;
     private LinearLayout chainSection;
 
     private final Runnable refresher = new Runnable() {
@@ -103,7 +104,7 @@ public final class VpnSettingsActivity extends Activity {
         root.setPadding(pad, pad, pad, pad * 2);
 
         root.addView(text("Browser VPN", 22, true));
-        root.addView(text("Routes only Edge's traffic through Cloudflare WARP (usque, MASQUE) or a "
+        root.addView(text("Routes only this browser's traffic through Cloudflare WARP (usque, MASQUE) or a "
                 + "WARP → WireGuard → WARP chain, via a private SOCKS5 port. No system VPN is used.", 14, false));
 
         statusView = text("", 16, true);
@@ -117,11 +118,11 @@ public final class VpnSettingsActivity extends Activity {
 
         restartBanner = column();
         restartBanner.setPadding(0, pad / 2, 0, pad / 2);
-        restartBanner.addView(text("Restart Edge to apply the VPN on/off, mode or leak-protection change.", 14, true));
-        restartBanner.addView(button("Restart Edge now", v -> RestartActivity.restartEdge(this)));
+        restartBanner.addView(text("Restart the browser to apply the VPN on/off, mode or leak-protection change.", 14, true));
+        restartBanner.addView(button("Restart the browser now", v -> RestartActivity.restartEdge(this)));
         root.addView(restartBanner);
 
-        enabledSwitch = toggle("Route Edge through the VPN", (b, on) -> onEnabledChanged(on));
+        enabledSwitch = toggle("Route the browser through the VPN", (b, on) -> onEnabledChanged(on));
         root.addView(enabledSwitch);
 
         root.addView(header("Mode"));
@@ -188,7 +189,13 @@ public final class VpnSettingsActivity extends Activity {
         commandView.setTextIsSelectable(true);
         root.addView(commandView);
 
-        root.addView(header("Leak protection (restart Edge to apply)"));
+        root.addView(header("In the browser"));
+        buttonSwitch = toggle("Show the VPN button in the browser window", (b, on) -> {
+            if (!binding) settings.edit().showBrowserButton(on).commit();
+        });
+        root.addView(buttonSwitch);
+
+        root.addView(header("Leak protection (restart the browser to apply)"));
         dnsSwitch = toggle("Block local DNS (names resolve only in the tunnel)", (b, on) -> {
             if (!binding) settings.edit().blockLocalDns(on).commit();
             bindBanner();
@@ -197,7 +204,7 @@ public final class VpnSettingsActivity extends Activity {
             if (!binding) settings.edit().webrtcProtection(on).commit();
             bindBanner();
         });
-        javaSwitch = toggle("Also route Edge's own background requests", (b, on) -> {
+        javaSwitch = toggle("Also route the browser's own background requests", (b, on) -> {
             if (!binding) settings.edit().routeJavaTraffic(on).commit();
             bindBanner();
         });
@@ -234,6 +241,7 @@ public final class VpnSettingsActivity extends Activity {
             dnsSwitch.setChecked(settings.blockLocalDns());
             webrtcSwitch.setChecked(settings.webrtcProtection());
             javaSwitch.setChecked(settings.routeJavaTraffic());
+            buttonSwitch.setChecked(settings.showBrowserButton());
         } finally {
             binding = false;
         }
@@ -269,53 +277,26 @@ public final class VpnSettingsActivity extends Activity {
     }
 
     private void bindBanner() {
-        String applied = EdgeVpn.appliedSignature();
-        String wanted = settings.routingSignature(this);
-        boolean differs = applied != null && !applied.equals(wanted);
-        restartBanner.setVisibility(differs ? View.VISIBLE : View.GONE);
+        restartBanner.setVisibility(VpnControl.restartNeeded(this) ? View.VISIBLE : View.GONE);
     }
 
     private void refreshStatus() {
         if (statusView == null) return;
-        Tunnel t = Tunnel.get();
-        String status;
-        if (!EdgeVpn.routed()) {
-            status = settings.enabled() ? (settings.keysReady(this) ? "Off — restart Edge to turn it on" : "Off — set up the keys for this mode")
-                    : "Off — Edge connects directly";
-        } else if (t.isStarting()) {
-            status = "Connecting… (" + t.sessionMode() + ")";
-        } else if (t.isRunning()) {
-            status = "On — " + t.sessionMode() + " via SOCKS5 127.0.0.1:" + settings.activePort();
-        } else {
-            String err = t.lastError();
-            status = "Tunnel down, reconnecting" + (err.isEmpty() ? "" : ": " + err) + " (pages do not load meanwhile)";
-        }
-        statusView.setText(status);
+        statusView.setText(VpnControl.describe(this, VpnControl.state(this)));
     }
 
     // ── actions ─────────────────────────────────────────────────────────────
 
     private void onEnabledChanged(boolean on) {
         if (binding) return;
-        if (on && !settings.keysReady(this)) {
-            if (!settings.isChain() && !Keys.has(this, Tunnel.WARP_CONFIG)) {
+        VpnControl.setEnabled(this, on, ok -> {
+            if (!ok) {
                 binding = true;
-                enabledSwitch.setChecked(false);
+                enabledSwitch.setChecked(!on);
                 binding = false;
-                registerThen(Tunnel.WARP_CONFIG, "WARP", () -> {
-                    settings.edit().enabled(true).commit();
-                    bind();
-                });
-                return;
             }
-            toast("Set up the chain first: WARP identity, wg0.conf and the exit identity.");
-            binding = true;
-            enabledSwitch.setChecked(false);
-            binding = false;
-            return;
-        }
-        settings.edit().enabled(on).commit();
-        bind();
+            bind();
+        });
     }
 
     private void tunnelSettingChanged() {
@@ -325,7 +306,7 @@ public final class VpnSettingsActivity extends Activity {
 
     private void restartTunnel() {
         if (!EdgeVpn.routed()) {
-            toast("The VPN is not active in this Edge session.");
+            toast("The VPN is not active in this browser session.");
             return;
         }
         toast("Restarting the tunnel…");
@@ -338,7 +319,7 @@ public final class VpnSettingsActivity extends Activity {
 
     private void testConnection() {
         if (!EdgeVpn.routed()) {
-            toast("The VPN is not active in this Edge session.");
+            toast("The VPN is not active in this browser session.");
             return;
         }
         traceView.setText("Testing…");

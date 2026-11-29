@@ -74,8 +74,19 @@ An Opera-style VPN for the browser only: its traffic goes through a private SOCK
   UDP are off; Edge's own background requests use the same proxy (each toggleable).
 - **Keys** sealed with Android Keystore (AES-GCM) and passed to usque through stdin only.
 
-Open it from the **Browser VPN** launcher icon or by long-pressing Edge's icon. Turn it on
-(it registers WARP for you), then tap **Restart Edge now**. "Test connection" shows the exit IP
+- **In the browser**: a floating **VPN** button on the edge of the browser window — green when
+  connected, amber while connecting, grey when off. Tap it for on/off, status, a connection test,
+  restart and settings; drag it anywhere. It hides during fullscreen video and can be turned off.
+
+Open the full settings from the button, the **Browser VPN** launcher icon or a long-press on the
+app icon. Turn it on (it registers WARP for you), then tap **Restart the browser now**.
+
+### 📦 Own package name
+
+**Change package name** (on by default) installs the patched browser as `app.vela.browser`
+(Canary: `app.vela.browser.canary`), next to the original app. Permissions, provider authorities,
+process names and Intune's GPU-process pattern follow the new name; component names stay as they
+are. Microsoft account sign-in and sync do not work under another package. "Test connection" shows the exit IP
 and Cloudflare colo. arm64 devices only.
 
 How it hooks in: `org.chromium.base.CommandLine.init` gets `--proxy-server=socks5://127.0.0.1:<port>`
