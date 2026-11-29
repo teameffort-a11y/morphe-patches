@@ -85,33 +85,24 @@ app icon. Turn it on (it registers WARP for you), then tap **Restart the browser
 
 Any crash is saved to **Download/vela-browser-crash-….txt** (open it in your Files app, even if the
 browser never starts) and shown in **Browser VPN** (launcher icon) → Diagnostics → **Copy last
-crash**. Each release also has a `-control-debug.apk`: the same base without the VPN and package-name
-patches, signed with the same key. If the control also fails on a phone, the base build is the
-problem; if it works, install the `-edge-package` build over it to test the VPN patch alone. After 2 starts in a row that crash early, the next start runs in **safe mode** (VPN
-routing and the in-browser button off for that start), so a crash loop clears itself.
+crash**. After 2 starts in a row that crash early, the next start runs in **safe mode** (VPN routing
+and the in-browser button off for that start), so a crash loop clears itself.
 
-### 📦 Own package name
+### 📦 Package name
 
-**Change package name** (on by default) installs the patched browser as `app.vela.browser`
-(Canary: `app.vela.browser.canary`), next to the original app. Permissions, provider authorities,
-process names and Intune's GPU-process pattern follow the new name; component names stay as they
-are. Microsoft account sign-in and sync do not work under another package. "Test connection" shows the exit IP
-and Cloudflare colo. arm64 devices only.
-
-How it hooks in: `org.chromium.base.CommandLine.init` gets `--proxy-server=socks5://127.0.0.1:<port>`
-(plus the leak guards) before Chromium's native library loads; `ProxyChangeListener.getProperty`
-reports the same proxy; `libusque.so` ships in `lib/arm64-v8a` (SHA-256 pinned) and runs as a
-child process of the browser with a watchdog.
+The APK keeps the original package (`com.microsoft.emmx`), so it replaces Microsoft Edge from the
+Play Store: uninstall that one first (different signature). The optional **Change package name**
+patch (off by default) can install it under another name instead.
 
 ### CI: building and deploying the patched APK
 
-- **Build patched APK** (`build-patched-apk.yml`) runs after every release, or by hand, and attaches
-  two debug APKs (+ `.sha256`, build provenance) to the release on the Releases page:
-  `vela-browser-<version>-arm64-debug.apk` (own package `app.vela.browser`, installs next to the
-  original) and `vela-browser-<version>-arm64-edge-package-debug.apk` (original package, replaces it). Base: a URL you give it, or a `base-apk` release (`browser_base.apk`/`.apkm`/`.xapk`)
-  for a full build of the current version; with nothing uploaded it starts from upstream's published
-  Edge 151 build (SHA-256 pinned) and adds the VPN and package-name patches on top. Signed with a
-  stable debug key kept in the Actions cache (or your `RELEASE_*` key if set).
+- **Debug APK** (`debug-apk.yml`) runs after every release, or by hand (Actions → Debug APK → Run
+  workflow). It builds `vela-browser-<version>-arm64-debug.apk` (original package, with the
+  In-browser VPN), uploads it as a workflow **artifact** and posts it on the **Releases** page with its
+  `.sha256` and build provenance. Base: a URL you give it, a `base-apk` release
+  (`browser_base.apk`/`.apkm`/`.xapk`) for a full build of the current version, or, with nothing
+  uploaded, upstream's published Edge 151 build (SHA-256 pinned) with the VPN patch added. Signed with
+  a stable debug key kept in the Actions cache (or your `RELEASE_*` key if set).
 - **Generate release keystore** (optional): run once and save the four `RELEASE_*` secrets for a
   permanent key; without them the debug key is used.
 - **Build libusque.so**: rebuilds the binary from usque source and opens a PR (enable

@@ -37,12 +37,12 @@ COMPAT_FILE="patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibili
 if [ "$TARGET" = "canary" ]; then
     COMPAT_MARKER="EDGE_CANARY_COMPATIBILITY"
     BASE_APKS=("browser_canary_base.apkm" "browser_canary_base.apk")
-    PATCHED_PACKAGE="app.vela.browser.canary"  # "Change package name" default for Canary
+    PREFERRED_PACKAGE="com.microsoft.emmx.canary"
     OUTPUT_PREFIX="vela-browser-canary"
 else
     COMPAT_MARKER="EDGE_COMPATIBILITY"
     BASE_APKS=("browser_base.apkm" "browser_base.apk")
-    PATCHED_PACKAGE="app.vela.browser"  # "Change package name" default
+    PREFERRED_PACKAGE="com.microsoft.emmx"
     OUTPUT_PREFIX="vela-browser"
 fi
 
@@ -129,13 +129,13 @@ fi
 # (broken ApkBundle.loadApkDirectory). Pass absolute paths until the bundled CLI includes 2.1.1.
 BASE_APK=$(realpath "$BASE_APK")
 
-echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates, news notifications, In-browser VPN & own package name)...${NC}"
+echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates, news notifications & In-browser VPN)...${NC}"
 
 if [ -n "$DEVICE_SERIAL" ]; then
-    # The patched app has its own package, so the original browser stays installed.
-    # Only an older patched build signed with a different key has to go.
-    echo -e "${YELLOW}🗑️ Removing an older $PATCHED_PACKAGE build (if any) to prevent signature conflicts...${NC}"
-    adb -s "$DEVICE_SERIAL" uninstall "$PATCHED_PACKAGE" || true
+    echo -e "${YELLOW}🗑️ Uninstalling previous Edge packages to prevent signature conflicts...${NC}"
+    adb -s "$DEVICE_SERIAL" uninstall com.microsoft.emmx || true
+    adb -s "$DEVICE_SERIAL" uninstall com.microsoft.emmx.beta || true
+    adb -s "$DEVICE_SERIAL" uninstall com.microsoft.emmx.canary || true
 fi
 
 EDGE_VERSION=$(awk "/$COMPAT_MARKER = Compatibility/,/^\)/" "$COMPAT_FILE" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
@@ -155,7 +155,6 @@ set +e
     -e "Copilot feature toggle" \
     -e "Disable news notifications" \
     -e "In-browser VPN" \
-    -e "Change package name" \
     -p "$MPP_FILE" \
     -o "$OUTPUT_APK" \
     "$BASE_APK"
@@ -177,7 +176,17 @@ echo -e "${GREEN}✅ Patching completed successfully!${NC}"
 # 5. Launch the application on the device (if connected)
 if [ -n "$DEVICE_SERIAL" ]; then
     echo -e "\n${YELLOW}[5/5] Launching the patched application...${NC}"
-    PACKAGE_NAME="$PATCHED_PACKAGE"
+    ALL_PACKAGES=$(adb shell pm list packages | grep -oE "com\.microsoft\.emmx(\.beta|\.canary)?" || true)
+
+    if echo "$ALL_PACKAGES" | grep -q "$PREFERRED_PACKAGE"; then
+        PACKAGE_NAME="$PREFERRED_PACKAGE"
+    elif echo "$ALL_PACKAGES" | grep -q "com.microsoft.emmx.canary"; then
+        PACKAGE_NAME="com.microsoft.emmx.canary"
+    elif echo "$ALL_PACKAGES" | grep -q "com.microsoft.emmx.beta"; then
+        PACKAGE_NAME="com.microsoft.emmx.beta"
+    else
+        PACKAGE_NAME="com.microsoft.emmx"
+    fi
 
     echo -e "${CYAN}📱 Starting package: $PACKAGE_NAME${NC}"
     adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
