@@ -1,22 +1,22 @@
 # Builds the patched browser APK (all default patches, including "In-browser VPN"),
-# signs it with the release key and attaches it to the GitHub Release.
+# signs it (debug key by default) and attaches it to the GitHub Release.
 #
 # Runs after every successful "Release" (new patches version), or by hand:
 #   Actions -> "Build patched APK" -> Run workflow.
 #
-# The APK is a workflow artifact (download it from the run page). Attaching it to a
-# public release is opt-in (publish_release): a patched APK redistributes the original
-# app, so by default only the patches themselves are published.
+# The debug-signed APK is attached to the GitHub Release of the patches version
+# (Releases page) and kept as a workflow artifact. Uncheck publish_release for an
+# artifact-only build.
 #
-# One-time setup:
-#   1. Base APK: CI cannot download Edge from APKMirror. Create a release tagged
-#      `base-apk` and attach the unpatched browser as browser_base.apk / browser_base.apkm
-#      (Canary: browser_canary_base.apk / .apkm), the same names run_pipeline.sh uses.
-#      Or pass a direct download URL in `base_url` when running by hand.
+# Setup (none required):
+#   1. Base APK (automatic): the unpatched app is taken, in this order, from the
+#      `base_url` input, a release tagged `base-apk` (browser_base.apk / .apkm / .xapk,
+#      Canary: browser_canary_base.*), or downloaded from APKPure with EFF's apkeep at
+#      the exact version the patches target.
 #   2. Signing (optional): without secrets the APK is signed with a debug key that
 #      is created once and kept in this repo's Actions cache, so builds keep the same
 #      signer and install over each other. GitHub evicts a cache entry unused for 7
-#      days; a new debug key then means uninstalling Edge once before updating.
+#      days; a new debug key then means uninstalling the app once before updating.
 #      For a permanent key, run "Generate release keystore" and save its four
 #      RELEASE_* secrets; they are used instead whenever they are set.
 name: Build patched APK
@@ -46,9 +46,9 @@ on:
         required: false
         type: string
       publish_release:
-        description: Also attach the APK to that public GitHub Release
+        description: Attach the APK to the GitHub Release (Releases page)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -60,6 +60,8 @@ concurrency:
 env:
   MORPHE_CLI_VERSION: "2.1.1"
   MORPHE_CLI_SHA256: "3a2efefd567b44dde15971a58d5aa649a32aba30781d3400dc08d688c720168f"
+  APKEEP_VERSION: "1.1.0"
+  APKEEP_SHA256: "badd7ad9fa7d2f32abe01eaf33b7ff086361a95bbc000a33bf44b630d4bf2140"
   CHANNEL: ${{ inputs.channel || 'stable' }}
 
 jobs:
@@ -146,28 +148,51 @@ jobs:
           BASE_SHA256: ${{ inputs.base_sha256 }}
         run: |
           set -eu
-          if [ "$CHANNEL" = canary ]; then prefix=browser_canary_base; else prefix=browser_base; fi
-          mkdir -p "$RUNNER_TEMP/base"
-          cd "$RUNNER_TEMP/base"
+          compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
+          if [ "$CHANNEL" = canary ]; then prefix=browser_canary_base; marker=EDGE_CANARY_COMPATIBILITY; else prefix=browser_base; marker=EDGE_COMPATIBILITY; fi
+          block=$(awk "/$marker = Compatibility/,/^\)/" "$compat")
+          pkg=$(echo "$block" | grep -oP 'packageName\s*=\s*"\K[^"]+' | head -n 1)
+          version=$(echo "$block" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
+          echo "target: $pkg $version"
+          dir="$RUNNER_TEMP/base"
+          mkdir -p "$dir"
+          cd "$dir"
+          force=""
           if [ -n "${BASE_URL:-}" ]; then
             case "$BASE_URL" in https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
-            ext=apk; case "$BASE_URL" in *.apkm*) ext=apkm ;; esac
+            ext=apk
+            case "$BASE_URL" in *.apkm*) ext=apkm ;; *.xapk*) ext=xapk ;; *.apks*) ext=apks ;; esac
             curl -fsSL --retry 3 -o "$prefix.$ext" "$BASE_URL"
+            source="base_url"
+          elif gh release download base-apk --repo "$GITHUB_REPOSITORY" --pattern "$prefix.*" 2>/dev/null; then
+            source="base-apk release"
           else
-            gh release download base-apk --repo "$GITHUB_REPOSITORY" --pattern "$prefix.apk*" || {
-              echo "::error::No $prefix.apk/.apkm on the 'base-apk' release. Upload the unpatched Edge there, or pass base_url."
-              exit 1
-            }
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep" \
+              "https://github.com/EFForg/apkeep/releases/download/${APKEEP_VERSION}/apkeep-x86_64-unknown-linux-gnu"
+            echo "${APKEEP_SHA256}  $RUNNER_TEMP/apkeep" | sha256sum -c -
+            chmod +x "$RUNNER_TEMP/apkeep"
+            if "$RUNNER_TEMP/apkeep" -a "$pkg@$version" -d apk-pure . && ls | grep -qE '\.(apk|xapk|apkm|apks)$'; then
+              source="APKPure $version"
+            else
+              echo "::warning::APKPure has no $pkg $version; using its latest version (patched with --force, may not match every patch)."
+              "$RUNNER_TEMP/apkeep" -a "$pkg" -d apk-pure . || true
+              ls | grep -qE '\.(apk|xapk|apkm|apks)$' || {
+                echo "::error::Could not download $pkg from APKPure. Upload the unpatched app to a release tagged 'base-apk' as $prefix.apk/.apkm/.xapk, or pass base_url."
+                exit 1
+              }
+              force="-f"
+              source="APKPure latest"
+            fi
           fi
-          base=$(ls "$prefix".apk* | head -n 1)
+          base=$(ls -S | grep -E '\.(apk|apkm|xapk|apks)$' | head -n 1 || true)
+          test -n "$base" || { echo "::error::no APK/bundle was downloaded"; ls -la; exit 1; }
           actual=$(sha256sum "$base" | cut -d' ' -f1)
-          echo "base: $base sha256=$actual"
+          echo "base: $base from $source, sha256=$actual"
           if [ -n "${BASE_SHA256:-}" ] && [ "$actual" != "$BASE_SHA256" ]; then
             echo "::error::Base SHA-256 mismatch: got $actual, expected $BASE_SHA256"
             exit 1
           fi
-          echo "BASE=$RUNNER_TEMP/base/$base" >> "$GITHUB_ENV"
-          echo "BASE_SHA256=$actual" >> "$GITHUB_ENV"
+          { echo "BASE=$dir/$base"; echo "BASE_SHA256=$actual"; echo "BASE_SOURCE=$source"; echo "FORCE=$force"; } >> "$GITHUB_ENV"
 
       - name: Prepare the signing key
         env:
@@ -203,7 +228,8 @@ jobs:
           if [ "$CHANNEL" = canary ]; then marker=EDGE_CANARY_COMPATIBILITY; out=vela-browser-canary; else marker=EDGE_COMPATIBILITY; out=vela-browser; fi
           version=$(awk "/$marker = Compatibility/,/^\)/" "$compat" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
           apk="$out-$version-arm64.apk"
-          java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch \
+          if [ "$SIGNING" = debug ]; then apk="$out-$version-arm64-debug.apk"; fi
+          java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch $FORCE \
             -p "$MPP" \
             -o "$PWD/$apk" \
             --keystore "$RUNNER_TEMP/sign.keystore" \
@@ -231,7 +257,7 @@ jobs:
           sha256sum "$APK" | tee "$APK.sha256"
           {
             echo "### $APK"
-            echo "- version $EDGE_VERSION ($CHANNEL), $SIGNING key, base sha256 \`$BASE_SHA256\`"
+            echo "- version $EDGE_VERSION ($CHANNEL), $SIGNING key, base from $BASE_SOURCE (sha256 \`$BASE_SHA256\`)"
             echo "- APK sha256 \`$(cut -d' ' -f1 "$APK.sha256")\`"
             echo "- libusque.so sha256 \`$expected\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -250,7 +276,8 @@ jobs:
           retention-days: 14
 
       - name: Attach to the GitHub Release
-        if: env.TAG != 'none' && inputs.publish_release == true
+        # workflow_run has no inputs: publish after every Release; by hand, follow the checkbox.
+        if: env.TAG != 'none' && (github.event_name == 'workflow_run' || inputs.publish_release)
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ env.TAG }}
