@@ -33,8 +33,9 @@ private val PACKAGE_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_
 val changePackageNamePatch = patch(
     name = "Change package name",
     description = "Installs the patched browser under its own package name, next to the original app " +
-        "(default $DEFAULT_PACKAGE_NAME). Microsoft account sign-in and sync do not work under another package.",
-    default = true,
+        "(default $DEFAULT_PACKAGE_NAME). Off by default. Microsoft account sign-in and sync do not work " +
+        "under another package.",
+    default = false,
 ) {
     compatibleWith(EDGE_COMPATIBILITY, EDGE_CANARY_COMPATIBILITY)
 
