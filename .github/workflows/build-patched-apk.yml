@@ -9,10 +9,11 @@
 # artifact-only build.
 #
 # Setup (none required):
-#   1. Base APK (automatic): the unpatched app is taken, in this order, from the
-#      `base_url` input, a release tagged `base-apk` (browser_base.apk / .apkm / .xapk,
-#      Canary: browser_canary_base.*), or downloaded from APKPure with EFF's apkeep at
-#      the exact version the patches target.
+#   1. Base APK (automatic): taken, in this order, from the `base_url` input, a
+#      release tagged `base-apk` (browser_base.apk / .apkm / .xapk, Canary:
+#      browser_canary_base.*), or, with nothing uploaded, upstream's published
+#      Edge 151 build (SHA-256 pinned) with the VPN and package-name patches
+#      added on top. Upload the unpatched current version for a full build.
 #   2. Signing (optional): without secrets the APK is signed with a debug key that
 #      is created once and kept in this repo's Actions cache, so builds keep the same
 #      signer and install over each other. GitHub evicts a cache entry unused for 7
@@ -60,8 +61,11 @@ concurrency:
 env:
   MORPHE_CLI_VERSION: "2.1.1"
   MORPHE_CLI_SHA256: "3a2efefd567b44dde15971a58d5aa649a32aba30781d3400dc08d688c720168f"
-  APKEEP_VERSION: "1.1.0"
-  APKEEP_SHA256: "badd7ad9fa7d2f32abe01eaf33b7ff086361a95bbc000a33bf44b630d4bf2140"
+  # Used when no base is uploaded: upstream's published Edge 151 build (its patches
+  # already applied); this repo's VPN and package-name patches are added on top.
+  PREBUILT_VERSION: "151.0.4129.70"
+  PREBUILT_URL: "https://github.com/quantavil/edge-morphe-patches/releases/download/v1.35.0/edge-patched-151.0.4129.70-arm64.apk"
+  PREBUILT_SHA256: "5a261b71373e525d34e0605cf404a3642bb3d9fd053eb74a3cc5ec2b42e0e549"
   CHANNEL: ${{ inputs.channel || 'stable' }}
 
 jobs:
@@ -111,7 +115,7 @@ jobs:
 
       - name: Restore the debug key
         if: env.SIGNING == 'debug'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/debug-keystore
           key: vela-browser-debug-keystore-v1
@@ -148,16 +152,11 @@ jobs:
           BASE_SHA256: ${{ inputs.base_sha256 }}
         run: |
           set -eu
-          compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
-          if [ "$CHANNEL" = canary ]; then prefix=browser_canary_base; marker=EDGE_CANARY_COMPATIBILITY; else prefix=browser_base; marker=EDGE_COMPATIBILITY; fi
-          block=$(awk "/$marker = Compatibility/,/^\)/" "$compat")
-          pkg=$(echo "$block" | grep -oP 'packageName\s*=\s*"\K[^"]+' | head -n 1)
-          version=$(echo "$block" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
-          echo "target: $pkg $version"
+          if [ "$CHANNEL" = canary ]; then prefix=browser_canary_base; else prefix=browser_base; fi
           dir="$RUNNER_TEMP/base"
           mkdir -p "$dir"
           cd "$dir"
-          force=""
+          mode=full
           if [ -n "${BASE_URL:-}" ]; then
             case "$BASE_URL" in https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
             ext=apk
@@ -166,23 +165,18 @@ jobs:
             source="base_url"
           elif gh release download base-apk --repo "$GITHUB_REPOSITORY" --pattern "$prefix.*" 2>/dev/null; then
             source="base-apk release"
+          elif [ "$CHANNEL" = stable ]; then
+            # No upload: start from upstream's published build (Edge 151 with its patches
+            # already applied) and add this repo's VPN + package-name patches on top.
+            echo "::notice::No base uploaded: using the pinned upstream Edge ${PREBUILT_VERSION} build and adding the VPN and package-name patches."
+            curl -fsSL --retry 3 -o "prebuilt.apk" "$PREBUILT_URL"
+            echo "${PREBUILT_SHA256}  prebuilt.apk" | sha256sum -c -
+            source="upstream prebuilt ${PREBUILT_VERSION}"
+            mode=on-top
+            echo "BASE_VERSION=${PREBUILT_VERSION}" >> "$GITHUB_ENV"
           else
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep" \
-              "https://github.com/EFForg/apkeep/releases/download/${APKEEP_VERSION}/apkeep-x86_64-unknown-linux-gnu"
-            echo "${APKEEP_SHA256}  $RUNNER_TEMP/apkeep" | sha256sum -c -
-            chmod +x "$RUNNER_TEMP/apkeep"
-            if "$RUNNER_TEMP/apkeep" -a "$pkg@$version" -d apk-pure . && ls | grep -qE '\.(apk|xapk|apkm|apks)$'; then
-              source="APKPure $version"
-            else
-              echo "::warning::APKPure has no $pkg $version; using its latest version (patched with --force, may not match every patch)."
-              "$RUNNER_TEMP/apkeep" -a "$pkg" -d apk-pure . || true
-              ls | grep -qE '\.(apk|xapk|apkm|apks)$' || {
-                echo "::error::Could not download $pkg from APKPure. Upload the unpatched app to a release tagged 'base-apk' as $prefix.apk/.apkm/.xapk, or pass base_url."
-                exit 1
-              }
-              force="-f"
-              source="APKPure latest"
-            fi
+            echo "::error::No Canary base: upload the unpatched Canary to a release tagged 'base-apk' as $prefix.apk/.apkm/.xapk, or pass base_url."
+            exit 1
           fi
           base=$(ls -S | grep -E '\.(apk|apkm|xapk|apks)$' | head -n 1 || true)
           test -n "$base" || { echo "::error::no APK/bundle was downloaded"; ls -la; exit 1; }
@@ -192,7 +186,7 @@ jobs:
             echo "::error::Base SHA-256 mismatch: got $actual, expected $BASE_SHA256"
             exit 1
           fi
-          { echo "BASE=$dir/$base"; echo "BASE_SHA256=$actual"; echo "BASE_SOURCE=$source"; echo "FORCE=$force"; } >> "$GITHUB_ENV"
+          { echo "BASE=$dir/$base"; echo "BASE_SHA256=$actual"; echo "BASE_SOURCE=$source"; echo "PATCH_MODE=$mode"; } >> "$GITHUB_ENV"
 
       - name: Prepare the signing key
         env:
@@ -227,9 +221,18 @@ jobs:
           compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
           if [ "$CHANNEL" = canary ]; then marker=EDGE_CANARY_COMPATIBILITY; out=vela-browser-canary; else marker=EDGE_COMPATIBILITY; out=vela-browser; fi
           version=$(awk "/$marker = Compatibility/,/^\)/" "$compat" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
+          extra=""
+          if [ "${PATCH_MODE:-full}" = on-top ]; then
+            # The prebuilt already has the other patches; add only these two.
+            version="$BASE_VERSION"
+            extra="-f --exclusive"
+            set -- -e "In-browser VPN" -e "Change package name"
+          else
+            set --
+          fi
           apk="$out-$version-arm64.apk"
           if [ "$SIGNING" = debug ]; then apk="$out-$version-arm64-debug.apk"; fi
-          java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch $FORCE \
+          java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch $extra "$@" \
             -p "$MPP" \
             -o "$PWD/$apk" \
             --keystore "$RUNNER_TEMP/sign.keystore" \
