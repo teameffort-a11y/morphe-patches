@@ -87,9 +87,11 @@ child process of the browser with a watchdog.
 
 - **Build patched Edge APK** (`build-patched-apk.yml`) runs after every release, or by hand. It
   patches the base APK from the `edge-base` release (`edge_base.apk`/`.apkm`) or a URL you
-  give it, signs it with your release key, verifies the signature and the pinned `libusque.so`,
+  give it, signs it (your `RELEASE_*` key if set, otherwise a stable debug key kept in the Actions
+  cache), verifies the signature and the pinned `libusque.so`,
   and attaches `edge-patched-<version>-arm64.apk` (+ `.sha256`, build provenance) to the release.
-- **Generate release keystore**: run once, save the four `RELEASE_*` secrets.
+- **Generate release keystore** (optional): run once and save the four `RELEASE_*` secrets for a
+  permanent key; without them the debug key is used.
 - **Build libusque.so**: rebuilds the binary from usque source and opens a PR (enable
   *Settings → Actions → Allow GitHub Actions to create pull requests*).
 - Security: CodeQL, gitleaks, Semgrep, OSV-Scanner, dependency review, mobsfscan, detekt

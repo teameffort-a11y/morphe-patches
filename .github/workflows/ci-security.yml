@@ -42,8 +42,9 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          if ! ./gradlew buildAndroid :extensions:edgevpn:testReleaseUnitTest --no-configuration-cache 2>&1 | tee /tmp/build.log; then
-            grep -E '^e: |error: |FAILED|AssertionError' /tmp/build.log | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
+          if ! ./gradlew buildAndroid :extensions:edgevpn:test --no-configuration-cache 2>&1 | tee /tmp/build.log; then
+            { grep -A8 -m1 'What went wrong' /tmp/build.log; grep -E '^e: |error: |FAILED|AssertionError' /tmp/build.log | head -20; } \
+              | while IFS= read -r line; do [ -n "$line" ] && echo "::error::${line}"; done
             exit 1
           fi
       - name: Bundled libusque.so matches its pinned SHA-256

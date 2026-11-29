@@ -1,0 +1,252 @@
+# Builds the patched Edge APK (all default patches, including "In-browser VPN"),
+# signs it with the release key and attaches it to the GitHub Release.
+#
+# Runs after every successful "Release" (new patches version), or by hand:
+#   Actions -> "Build patched Edge APK" -> Run workflow.
+#
+# One-time setup:
+#   1. Base APK: CI cannot download Edge from APKMirror. Create a release tagged
+#      `edge-base` and attach the unpatched Edge as edge_base.apk / edge_base.apkm
+#      (Canary: edge_canary_base.apk / .apkm), the same names run_pipeline.sh uses.
+#      Or pass a direct download URL in `base_url` when running by hand.
+#   2. Signing (optional): without secrets the APK is signed with a debug key that
+#      is created once and kept in this repo's Actions cache, so builds keep the same
+#      signer and install over each other. GitHub evicts a cache entry unused for 7
+#      days; a new debug key then means uninstalling Edge once before updating.
+#      For a permanent key, run "Generate release keystore" and save its four
+#      RELEASE_* secrets; they are used instead whenever they are set.
+name: Build patched Edge APK
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Edge channel to patch
+        type: choice
+        options: [stable, canary]
+        default: stable
+      base_url:
+        description: Direct URL of the unpatched Edge .apk/.apkm (empty = the `edge-base` release asset)
+        required: false
+        type: string
+      base_sha256:
+        description: Expected SHA-256 of the base file (recommended with base_url)
+        required: false
+        type: string
+      tag:
+        description: Release tag to attach to (empty = newest v* tag; "none" = artifact only)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patched-apk-${{ inputs.channel || 'stable' }}
+  cancel-in-progress: false
+
+env:
+  MORPHE_CLI_VERSION: "2.1.1"
+  MORPHE_CLI_SHA256: "3a2efefd567b44dde15971a58d5aa649a32aba30781d3400dc08d688c720168f"
+  CHANNEL: ${{ inputs.channel || 'stable' }}
+
+jobs:
+  build:
+    name: Patch, sign and publish
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write        # attach the APK to the release
+      packages: read         # Morphe registry (Gradle plugin / patcher)
+      id-token: write        # build provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then tag=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1); fi
+          if [ -n "$tag" ] && [ "$tag" != none ]; then
+            git rev-parse -q --verify "refs/tags/$tag" > /dev/null || { echo "::error::Tag '$tag' not found."; exit 1; }
+            git checkout -q "$tag"
+          fi
+          echo "TAG=${tag:-none}" >> "$GITHUB_ENV"
+          echo "Building at ${tag:-HEAD}"
+
+      - name: Release key or debug key?
+        env:
+          KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING=debug" >> "$GITHUB_ENV"
+            echo "::notice::No RELEASE_* secrets: signing with the cached debug key."
+          fi
+
+      - name: Restore the debug key
+        if: env.SIGNING == 'debug'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/debug-keystore
+          key: edge-patched-debug-keystore-v1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build patches (.mpp)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          chmod +x gradlew
+          ./gradlew buildAndroid --no-configuration-cache
+          mpp=$(find patches/build/libs -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' | head -n 1)
+          test -n "$mpp" || { echo "::error::no .mpp built"; exit 1; }
+          echo "MPP=$(realpath "$mpp")" >> "$GITHUB_ENV"
+
+      - name: Download Morphe CLI ${{ env.MORPHE_CLI_VERSION }} (pinned)
+        run: |
+          set -eu
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/morphe-cli.jar" \
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v${MORPHE_CLI_VERSION}/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
+          echo "${MORPHE_CLI_SHA256}  $RUNNER_TEMP/morphe-cli.jar" | sha256sum -c -
+
+      - name: Get the unpatched Edge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_URL: ${{ inputs.base_url }}
+          BASE_SHA256: ${{ inputs.base_sha256 }}
+        run: |
+          set -eu
+          if [ "$CHANNEL" = canary ]; then prefix=edge_canary_base; else prefix=edge_base; fi
+          mkdir -p "$RUNNER_TEMP/base"
+          cd "$RUNNER_TEMP/base"
+          if [ -n "${BASE_URL:-}" ]; then
+            case "$BASE_URL" in https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
+            ext=apk; case "$BASE_URL" in *.apkm*) ext=apkm ;; esac
+            curl -fsSL --retry 3 -o "$prefix.$ext" "$BASE_URL"
+          else
+            gh release download edge-base --repo "$GITHUB_REPOSITORY" --pattern "$prefix.apk*" || {
+              echo "::error::No $prefix.apk/.apkm on the 'edge-base' release. Upload the unpatched Edge there, or pass base_url."
+              exit 1
+            }
+          fi
+          base=$(ls "$prefix".apk* | head -n 1)
+          actual=$(sha256sum "$base" | cut -d' ' -f1)
+          echo "base: $base sha256=$actual"
+          if [ -n "${BASE_SHA256:-}" ] && [ "$actual" != "$BASE_SHA256" ]; then
+            echo "::error::Base SHA-256 mismatch: got $actual, expected $BASE_SHA256"
+            exit 1
+          fi
+          echo "BASE=$RUNNER_TEMP/base/$base" >> "$GITHUB_ENV"
+          echo "BASE_SHA256=$actual" >> "$GITHUB_ENV"
+
+      - name: Prepare the signing key
+        env:
+          KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          if [ "$SIGNING" = release ]; then
+            printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/sign.keystore"
+            test -s "$RUNNER_TEMP/sign.keystore"
+            echo "::add-mask::$KS_PASS"
+            { echo "SIGN_PASS=$KS_PASS"; echo "SIGN_ALIAS=$KEY_ALIAS"; echo "SIGN_KEY_PASS=$KEY_PASS"; } >> "$GITHUB_ENV"
+          else
+            dir="$RUNNER_TEMP/debug-keystore"
+            mkdir -p "$dir"
+            if [ ! -s "$dir/debug.keystore" ]; then
+              echo "::warning::No cached debug key: creating a new one. If Edge was installed from an older CI build, uninstall it once before installing this one."
+              keytool -genkeypair -keystore "$dir/debug.keystore" -storetype PKCS12 \
+                -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass android -keypass android -dname "CN=Edge patched debug"
+            fi
+            cp "$dir/debug.keystore" "$RUNNER_TEMP/sign.keystore"
+            { echo "SIGN_PASS=android"; echo "SIGN_ALIAS=debug"; echo "SIGN_KEY_PASS=android"; } >> "$GITHUB_ENV"
+          fi
+
+      - name: Patch and sign
+        run: |
+          set -eu
+          compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
+          if [ "$CHANNEL" = canary ]; then marker=EDGE_CANARY_COMPATIBILITY; out=edge-canary-patched; else marker=EDGE_COMPATIBILITY; out=edge-patched; fi
+          version=$(awk "/$marker = Compatibility/,/^\)/" "$compat" | grep -oP 'version\s*=\s*"\K[0-9.]+' | head -n 1)
+          apk="$out-$version-arm64.apk"
+          java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch \
+            -p "$MPP" \
+            -o "$PWD/$apk" \
+            --keystore "$RUNNER_TEMP/sign.keystore" \
+            --keystore-password "$SIGN_PASS" \
+            --keystore-entry-alias "$SIGN_ALIAS" \
+            --keystore-entry-password "$SIGN_KEY_PASS" \
+            "$BASE"
+          rm -f "$RUNNER_TEMP/sign.keystore"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "EDGE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Verify the APK
+        run: |
+          set -eu
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$bt/apksigner" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          badging=$("$bt/aapt" dump badging "$APK")
+          echo "$badging" | grep -E "^package:"
+          echo "$badging" | grep -q "native-code: .*'arm64-v8a'" || { echo "::error::no arm64-v8a native code"; exit 1; }
+          # The VPN binary is in the APK and is exactly the pinned build.
+          unzip -p "$APK" lib/arm64-v8a/libusque.so | sha256sum | cut -d' ' -f1 > /tmp/so.sha
+          expected=$(cut -d' ' -f1 patches/src/main/resources/edgevpn/arm64-v8a/libusque.so.sha256)
+          test "$(cat /tmp/so.sha)" = "$expected" || { echo "::error::libusque.so in the APK does not match the pinned build"; exit 1; }
+          unzip -p "$APK" AndroidManifest.xml > /dev/null
+          sha256sum "$APK" | tee "$APK.sha256"
+          {
+            echo "### $APK"
+            echo "- Edge $EDGE_VERSION ($CHANNEL), $SIGNING key, base sha256 \`$BASE_SHA256\`"
+            echo "- APK sha256 \`$(cut -d' ' -f1 "$APK.sha256")\`"
+            echo "- libusque.so sha256 \`$expected\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.APK }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.APK }}
+          path: |
+            ${{ env.APK }}
+            ${{ env.APK }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach to the GitHub Release
+        if: env.TAG != 'none'
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ env.TAG }}
+          files: |
+            ${{ env.APK }}
+            ${{ env.APK }}.sha256
+          fail_on_unmatched_files: true
