@@ -1,4 +1,4 @@
-# Project: Edge Morphe Patches
+# Project: Vela Patches
 
 ## Overview
 Repository containing Android application patches (Disable Play Store updates, Telemetry elimination, Copilot feature toggle, Disable news notifications, Disable promotional upsells, Disable NTP news feed) based on ReVanced patcher architecture. Tech stack: Gradle, Kotlin.
@@ -9,7 +9,7 @@ Repository containing Android application patches (Disable Play Store updates, T
 │   └── workflows/release.yml     # CI workflow for patch compilation and semantic-release
 ├── .releaserc                    # Configuration for semantic-release automation
 ├── AGENT.md                      # Project agent instructions and memory
-├── logo.svg                      # Microsoft Edge brand logo
+├── logo.svg                      # Project logo (neutral, no third-party marks)
 ├── build.gradle.kts              # Root Gradle build configuration
 ├── settings.gradle.kts           # Gradle settings (composite build integration)
 ├── patches-list.json             # Metadata listing compatible patches and targets
@@ -49,8 +49,8 @@ Repository containing Android application patches (Disable Play Store updates, T
 ## Critical Information
 - Derivative patch sets must not use the name "Morphe" (GPLv3 Section 7c).
 - 2-File System Convention:
-  1. Unpatched Base APK: `edge_base.apk`/`edge_base.apkm` (Edge 157.0.4341.53) or `edge_canary_base.apk` (Canary 159.0.4399.0), both gitignored in the root.
-  2. Patched Output APK (Local & GitHub identical): `edge-patched-<edge_version>-arm64.apk` or `edge-canary-patched-<edge_version>-arm64.apk`. No redundant intermediate APK names.
+  1. Unpatched Base APK: `browser_base.apk`/`browser_base.apkm` (Edge 157.0.4341.53) or `browser_canary_base.apk` (Canary 159.0.4399.0), both gitignored in the root.
+  2. Patched Output APK (Local & GitHub identical): `vela-browser-<edge_version>-arm64.apk` or `vela-browser-canary-<edge_version>-arm64.apk`. No redundant intermediate APK names.
 
 ## Insights
 - Telemetry: OneDS Logger (`Lcom/microsoft/applications/events/Logger;`) and Adjust SDK (`Lcom/adjust/sdk/Adjust;`) methods short-circuited; endpoints (OneCollector, Vortex, AppCenter, Adjust) redirected to `127.0.0.1`. Canary 159 ships without OneDS `Logger` and OneCollector strings, so each component is optional and the patch only fails if nothing at all was patched.
@@ -60,7 +60,7 @@ Repository containing Android application patches (Disable Play Store updates, T
 - Copilot: Feature flag class located via `"msEdgeMobileCopilotMode"` string; Copilot/Bing Chat `()Z` methods return `false`, but the class also hosts Edge account helpers (`e()` on 157, `d()` on 159 = `EdgeAccountManager.l()Z`) and their negations (`n()`/`m()`). Those must keep their real value or signed-in and signed-out checks both report false. The fingerprint must constrain `returnType = "Z"` and `parameters = emptyList()` because the same string also sits in unrelated `<clinit>` methods (`Ltie;` on 157, `Lzla;` on Canary 159).
 - Toolchain 2.x: the `app.morphe.patches` settings plugin (2.1.0) adds `morphe-patcher` and `smali` from the version catalog; `bytecodePatch()`/`resourcePatch()` still compile but are deprecated in Patcher 2.3.0 (new code should use `patch()`).
 - Deployment: `run_pipeline.sh` compiles patches, purges `morphe-data/tmp`, patches APK, signs, and deploys via ADB.
-- Upgrading APK: Update `EdgeCompatibility.kt` (replace the old `AppTarget`, do not keep older versions), run `./gradlew clean buildAndroid generatePatchesList`, and run `python3 .github/scripts/generate_patches_readme.py quantavil/edge-morphe-patches main`. `patches-list.json` no longer carries a 'v' prefix; do not re-add one.
+- Upgrading APK: Update `EdgeCompatibility.kt` (replace the old `AppTarget`, do not keep older versions), run `./gradlew clean buildAndroid generatePatchesList`, and run `python3 .github/scripts/generate_patches_readme.py teameffort-a11y/morphe-patches main`. `patches-list.json` no longer carries a 'v' prefix; do not re-add one.
 - CLI install/patch: `./run_pipeline.sh` (stable) or `./run_pipeline.sh --canary`; the script auto-selects a Java 21+ binary and supports `.apk`/`.apkm` bases.
 - Obfuscation rule: Avoid matching obfuscated classes (`Lerh`, `Lkrh`) to prevent update fragility.
 

@@ -1,7 +1,7 @@
 {
   "created_at": "2026-11-14T05:35:14",
-  "description": "## [1.37.2](https://github.com/quantavil/edge-morphe-patches/compare/v1.37.1...v1.37.2) (2026-11-14)\n\n\n### Bug Fixes\n\n* preserve Edge account state helpers in Copilot patch ([7a61342](https://github.com/quantavil/edge-morphe-patches/commit/7a61342e29a7323412caf1d4f4cbe7b0b943b314))",
-  "download_url": "https://github.com/quantavil/edge-morphe-patches/releases/download/v1.37.2/patches-1.37.2.mpp",
+  "description": "## [1.37.2](https://github.com/teameffort-a11y/morphe-patches/compare/v1.37.1...v1.37.2) (2026-11-14)\n\n\n### Bug Fixes\n\n* preserve Edge account state helpers in Copilot patch ([7a61342](https://github.com/teameffort-a11y/morphe-patches/commit/7a61342e29a7323412caf1d4f4cbe7b0b943b314))",
+  "download_url": "https://github.com/teameffort-a11y/morphe-patches/releases/download/v1.37.2/patches-1.37.2.mpp",
   "signature_download_url": "",
   "version": "1.37.2"
 }

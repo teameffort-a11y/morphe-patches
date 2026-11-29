@@ -1,24 +1,24 @@
 <div align="center">
-  <img src="logo.svg" width="128" height="128" alt="Edge Patches Logo" />
-  <h1>Edge Morphe Patches</h1>
-  <p>ReVanced-style patch set for Microsoft Edge and Edge Canary on Android.</p>
+  <img src="logo.svg" width="128" height="128" alt="Vela Patches logo" />
+  <h1>Vela Patches</h1>
+  <p>Morphe-compatible patch set for the <code>com.microsoft.emmx</code> Chromium browser (stable and Canary) on Android, with an in-browser VPN. Not affiliated with or endorsed by Microsoft.</p>
 
   <p>
-    <a href="https://github.com/quantavil/edge-morphe-patches/releases"><img src="https://img.shields.io/github/v/release/quantavil/edge-morphe-patches?style=for-the-badge" alt="GitHub Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/quantavil/edge-morphe-patches?style=for-the-badge" alt="License" /></a>
+    <a href="https://github.com/teameffort-a11y/morphe-patches/releases"><img src="https://img.shields.io/github/v/release/teameffort-a11y/morphe-patches?style=for-the-badge" alt="GitHub Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/teameffort-a11y/morphe-patches?style=for-the-badge" alt="License" /></a>
     <a href="documentation/README.md"><img src="https://img.shields.io/badge/Documentation-local-blue?style=for-the-badge" alt="Developer Docs" /></a>
   </p>
 </div>
 
 > [!TIP]
-> **Downloads**: Download pre-compiled `.mpp` patch bundles or pre-patched, signed APKs directly from [GitHub Releases](https://github.com/quantavil/edge-morphe-patches/releases):
-> * `edge-patched-<version>-arm64.apk` — Patched Microsoft Edge (Stable)
-> * `edge-canary-patched-<version>-arm64.apk` — Patched Microsoft Edge Canary
+> **Downloads**: Download pre-compiled `.mpp` patch bundles or pre-patched, signed APKs directly from [GitHub Releases](https://github.com/teameffort-a11y/morphe-patches/releases):
+> * `vela-browser-<version>-arm64.apk` — Patched Microsoft Edge (Stable)
+> * `vela-browser-canary-<version>-arm64.apk` — Patched Microsoft Edge Canary
 
 ---
 
 ## 🩹 Patches<!-- PATCHES_START -->
-> **[v1.37.2](https://github.com/quantavil/edge-morphe-patches/releases/tag/v1.37.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;10 patches total
+> **[v1.37.2](https://github.com/teameffort-a11y/morphe-patches/releases/tag/v1.37.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;10 patches total
 <details open>
 <summary>📦 Microsoft Edge&nbsp;&nbsp;•&nbsp;&nbsp;5 patches</summary>
 <br>
@@ -61,7 +61,7 @@
 
 ## 🛡️ In-browser VPN
 
-An Opera-style VPN for Edge only: Edge's traffic goes through a private SOCKS5 port on
+An Opera-style VPN for the browser only: its traffic goes through a private SOCKS5 port on
 `127.0.0.1` served by a bundled [usque](https://github.com/Diniboy1123/usque) build
 (MASQUE). No system VPN slot is used, so another VPN app can run alongside it.
 
@@ -85,11 +85,13 @@ child process of the browser with a watchdog.
 
 ### CI: building and deploying the patched APK
 
-- **Build patched Edge APK** (`build-patched-apk.yml`) runs after every release, or by hand. It
-  patches the base APK from the `edge-base` release (`edge_base.apk`/`.apkm`) or a URL you
+- **Build patched APK** (`build-patched-apk.yml`) runs after every release, or by hand. It
+  patches the base APK from the `base-apk` release (`browser_base.apk`/`.apkm`) or a URL you
   give it, signs it (your `RELEASE_*` key if set, otherwise a stable debug key kept in the Actions
   cache), verifies the signature and the pinned `libusque.so`,
-  and attaches `edge-patched-<version>-arm64.apk` (+ `.sha256`, build provenance) to the release.
+  and uploads `vela-browser-<version>-arm64.apk` (+ `.sha256`, build provenance) as a workflow
+  artifact. Attaching it to a public release is opt-in (`publish_release`): only the patches are
+  published by default, because a patched APK redistributes the original app.
 - **Generate release keystore** (optional): run once and save the four `RELEASE_*` secrets for a
   permanent key; without them the debug key is used.
 - **Build libusque.so**: rebuilds the binary from usque source and opens a PR (enable
@@ -108,10 +110,10 @@ Automate patch compilation, cache clearing, base APK patching, signing, and devi
 
 ### 🔄 Updating Base APK & Compatibility
 
-When updating `edge_base.apk` or targeting a newer release:
+When updating `browser_base.apk` or targeting a newer release:
 1. **Target Versions**: Update target version strings in [`EdgeCompatibility.kt`](patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt).
 2. **Clean Build**: Run `./gradlew clean buildAndroid generatePatchesList` to recompile and update metadata.
-3. **Readme Sync**: Run `python3 .github/scripts/generate_patches_readme.py quantavil/edge-morphe-patches main` to synchronize the table above.
+3. **Readme Sync**: Run `python3 .github/scripts/generate_patches_readme.py teameffort-a11y/morphe-patches main` to synchronize the table above.
 
 ## 🤝 Contributing
 
