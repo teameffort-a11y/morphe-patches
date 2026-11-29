@@ -215,7 +215,7 @@ jobs:
             { echo "SIGN_PASS=android"; echo "SIGN_ALIAS=debug"; echo "SIGN_KEY_PASS=android"; } >> "$GITHUB_ENV"
           fi
 
-      - name: Patch and sign (own package, original package, control)
+      - name: Patch and sign
         run: |
           set -eu
           compat=patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibility.kt
@@ -224,12 +224,10 @@ jobs:
           if [ "${PATCH_MODE:-full}" = on-top ]; then version="$BASE_VERSION"; fi
           suffix=""; [ "$SIGNING" = debug ] && suffix="-debug"
           apks=""
-          # Three builds, all signed with the same key:
-          #   own       own package (installs next to the original app)
-          #   original  original package (replaces it)
-          #   control   original package WITHOUT the VPN and package-name patches: if it
-          #             also fails on a phone, the base build is the problem, not the VPN.
-          for variant in own original control; do
+          # One build: the browser under its own package (app.vela.browser), next to the
+          # original app. Other variants: add "original" (original package) or "control"
+          # (no VPN / package-name patches, to isolate a base problem) to this list.
+          for variant in own; do
             case "$variant" in
               own) apk="$out-$version-arm64$suffix.apk" ;;
               original) apk="$out-$version-arm64-edge-package$suffix.apk" ;;

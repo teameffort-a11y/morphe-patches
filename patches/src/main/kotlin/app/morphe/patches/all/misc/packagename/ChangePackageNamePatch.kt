@@ -2,12 +2,15 @@ package app.morphe.patches.all.misc.packagename
 
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByStrings
 import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.all.misc.EDGE_CANARY_COMPATIBILITY
 import app.morphe.patches.all.misc.EDGE_COMPATIBILITY
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
@@ -86,7 +89,30 @@ val changePackageNamePatch = patch(
 
         if (oldPackage.isEmpty() || oldPackage == newPackage) return@execute
 
-        // Intune finds the browser's GPU processes by a package-name regex; keep it matching.
+        // The app's code uses its own package name to mean "this app": Intune's
+        // AppUtils.isEdgePackage() (which exempts Chromium's sandboxed renderer and GPU
+        // processes from Intune; without it they crash at launch and the browser never
+        // leaves the splash screen), channel lookup tables and other self checks. Rewrite
+        // every string that is exactly the old package so they keep their meaning; longer
+        // strings (Play SKUs, intent extras, other apps) are different literals.
+        var selfChecks = 0
+        classDefByStrings(oldPackage).forEach { classDef ->
+            mutableClassDefBy(classDef).methods.forEach { method ->
+                val instructions = method.implementation?.instructions?.toList() ?: return@forEach
+                instructions.forEachIndexed { index, instruction ->
+                    val literal = ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string
+                    if (literal != oldPackage) return@forEachIndexed
+                    val register = (instruction as OneRegisterInstruction).registerA
+                    val opcode = if (instruction.opcode == Opcode.CONST_STRING_JUMBO) "const-string/jumbo" else "const-string"
+                    method.replaceInstruction(index, "$opcode v$register, \"$newPackage\"")
+                    selfChecks++
+                }
+            }
+        }
+        logger.info("Rewrote $selfChecks self-references from '$oldPackage' to '$newPackage'")
+        if (selfChecks == 0) logger.warning("No self-references to '$oldPackage' found in the code.")
+
+        // Intune also finds the browser's GPU processes by a package-name regex.
         val clinit = mutableClassDefByOrNull(INTUNE_APP_UTILS)?.methods?.firstOrNull { it.name == "<clinit>" }
         var rewritten = 0
         clinit?.implementation?.instructions?.withIndex()?.toList()?.forEach { (index, instruction) ->
