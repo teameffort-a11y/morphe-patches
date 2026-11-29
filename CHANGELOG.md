@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/teameffort-a11y/morphe-patches/compare/v1.0.0...v1.1.0) (2026-11-29)
+
+
+### Features
+
+* in-browser VPN button, own package name (app.vela.browser) ([d2b5ea5](https://github.com/teameffort-a11y/morphe-patches/commit/d2b5ea5cf23f272ca3c7ba56999317e60904a183))
+
 # 1.0.0 (2026-11-29)
 
 
