@@ -1,4 +1,4 @@
-# Project: Edge Morphe Patches
+# Project: Vela Patches
 
 ## Overview
 Repository containing Android application patches (Disable Play Store updates, Telemetry elimination, Copilot feature toggle, Disable news notifications, Disable promotional upsells, Disable NTP news feed) based on ReVanced patcher architecture. Tech stack: Gradle, Kotlin.
@@ -9,7 +9,7 @@ Repository containing Android application patches (Disable Play Store updates, T
 │   └── workflows/release.yml     # CI workflow for patch compilation and semantic-release
 ├── .releaserc                    # Configuration for semantic-release automation
 ├── AGENT.md                      # Project agent instructions and memory
-├── logo.svg                      # Microsoft Edge brand logo
+├── logo.svg                      # Project logo (neutral, no third-party marks)
 ├── build.gradle.kts              # Root Gradle build configuration
 ├── settings.gradle.kts           # Gradle settings (composite build integration)
 ├── patches-list.json             # Metadata listing compatible patches and targets
@@ -17,6 +17,7 @@ Repository containing Android application patches (Disable Play Store updates, T
 ├── sync_version.py               # Version synchronization script
 ├── run_pipeline.sh               # One-click build, patch, sign, install, and launch script
 ├── documentation/                # Cloned Morphe patcher developer documentation
+├── extensions/edgevpn/           # Java extension merged into Edge by the In-browser VPN patch
 └── patches/                      # Patches source code
     └── src/main/kotlin/app/morphe/patches/all/misc/
         ├── EdgeCompatibility.kt  # Shared Compatibility constant for com.microsoft.emmx
@@ -24,6 +25,7 @@ Repository containing Android application patches (Disable Play Store updates, T
         ├── notifications/        # Disable news & weather push notifications patch
         ├── packagename/          # Change package name resource patch (configurable string option)
         ├── telemetry/            # Telemetry & tracking elimination patch (OneDS, Adjust, AppCenter)
+        ├── vpn/                  # In-browser VPN patch (usque WARP / chain over local SOCKS5)
         └── updates/              # Disable Play Store updates patch
 
 ## Conventions
@@ -47,8 +49,8 @@ Repository containing Android application patches (Disable Play Store updates, T
 ## Critical Information
 - Derivative patch sets must not use the name "Morphe" (GPLv3 Section 7c).
 - 2-File System Convention:
-  1. Unpatched Base APK: `edge_base.apk`/`edge_base.apkm` (Edge 157.0.4341.53) or `edge_canary_base.apk` (Canary 159.0.4399.0), both gitignored in the root.
-  2. Patched Output APK (Local & GitHub identical): `edge-patched-<edge_version>-arm64.apk` or `edge-canary-patched-<edge_version>-arm64.apk`. No redundant intermediate APK names.
+  1. Unpatched Base APK: `browser_base.apk`/`browser_base.apkm` (Edge 157.0.4341.53) or `browser_canary_base.apk` (Canary 159.0.4399.0), both gitignored in the root.
+  2. Patched Output APK (Local & GitHub identical): `vela-browser-<edge_version>-arm64.apk` or `vela-browser-canary-<edge_version>-arm64.apk`. No redundant intermediate APK names.
 
 ## Insights
 - Telemetry: OneDS Logger (`Lcom/microsoft/applications/events/Logger;`) and Adjust SDK (`Lcom/adjust/sdk/Adjust;`) methods short-circuited; endpoints (OneCollector, Vortex, AppCenter, Adjust) redirected to `127.0.0.1`. Canary 159 ships without OneDS `Logger` and OneCollector strings, so each component is optional and the patch only fails if nothing at all was patched.
@@ -58,9 +60,13 @@ Repository containing Android application patches (Disable Play Store updates, T
 - Copilot: Feature flag class located via `"msEdgeMobileCopilotMode"` string; Copilot/Bing Chat `()Z` methods return `false`, but the class also hosts Edge account helpers (`e()` on 157, `d()` on 159 = `EdgeAccountManager.l()Z`) and their negations (`n()`/`m()`). Those must keep their real value or signed-in and signed-out checks both report false. The fingerprint must constrain `returnType = "Z"` and `parameters = emptyList()` because the same string also sits in unrelated `<clinit>` methods (`Ltie;` on 157, `Lzla;` on Canary 159).
 - Toolchain 2.x: the `app.morphe.patches` settings plugin (2.1.0) adds `morphe-patcher` and `smali` from the version catalog; `bytecodePatch()`/`resourcePatch()` still compile but are deprecated in Patcher 2.3.0 (new code should use `patch()`).
 - Deployment: `run_pipeline.sh` compiles patches, purges `morphe-data/tmp`, patches APK, signs, and deploys via ADB.
-- Upgrading APK: Update `EdgeCompatibility.kt` (replace the old `AppTarget`, do not keep older versions), run `./gradlew clean buildAndroid generatePatchesList`, and run `python3 .github/scripts/generate_patches_readme.py quantavil/edge-morphe-patches main`. `patches-list.json` no longer carries a 'v' prefix; do not re-add one.
+- Upgrading APK: Update `EdgeCompatibility.kt` (replace the old `AppTarget`, do not keep older versions), run `./gradlew clean buildAndroid generatePatchesList`, and run `python3 .github/scripts/generate_patches_readme.py teameffort-a11y/morphe-patches main`. `patches-list.json` no longer carries a 'v' prefix; do not re-add one.
 - CLI install/patch: `./run_pipeline.sh` (stable) or `./run_pipeline.sh --canary`; the script auto-selects a Java 21+ binary and supports `.apk`/`.apkm` bases.
 - Obfuscation rule: Avoid matching obfuscated classes (`Lerh`, `Lkrh`) to prevent update fragility.
+
+- In-browser VPN: Edge keeps `org.chromium.base.CommandLine` and `org.chromium.net.ProxyChangeListener` unobfuscated (members are obfuscated: on 151/157 `init`=`d([String])V`, `appendSwitchWithValue`=`a(String,String)V`, singleton field `d`). The patch resolves them by signature, pins the names into `ChromiumFlags`, and calls `EdgeVpn.onCommandLineInit()` before every `return-void` of `init` (replacing the return in place so branch labels and the synchronized try range stay intact). Before native load the switches stay in Java and reach native at library load. Application hooks: `SplitChromeApplication.attachBaseContext` (routing decided once per process) and `onMAMCreate` (Intune wraps `onCreate`). Renderers create the Application too, so every hook is gated on `Application.getProcessName() == packageName`.
+- In-browser VPN binary: `patches/src/main/resources/edgevpn/arm64-v8a/libusque.so` (+ `.sha256`) is copied to `lib/arm64-v8a/` with `extractNativeLibs="true"` (W^X: only the native lib dir is executable) and its SHA-256 is pinned into `UsqueBinary.pinnedSha256()`. Rebuild it with the Build libusque.so workflow.
+- In-browser VPN mode and routing (on/off, port, leak toggles) apply on an Edge restart (`RestartActivity`, own process); SNI, transport, flags and keys apply on a tunnel restart.
 
 ## Blunders
 - [2026-06-05] `morphe-cli` patch failed due to modified base APK → `morphe-data/tmp/` dirty from prior runs → Purge `morphe-data/tmp/*` before patching.
@@ -81,4 +87,4 @@ Repository containing Android application patches (Disable Play Store updates, T
 - [2026-11-14] Copilot fingerprint matched unrelated `<clinit>` methods containing `msEdgeMobileCopilotMode` (`Ltie;` on 157, `Lzla;` on 159) → Patch aborted with "No Copilot feature flag methods found" → Restrict the fingerprint to `()Z` methods.
 - [2026-11-14] `ChangePackageNamePatch` rewrote the manifest `package` attribute twice because `getElementsByTagName("*")` includes the root element → `com.microsoft.emmx.morphe.morphe` → Skip the root `package` attribute in the replacement loop.
 - [2026-11-14] Copilot patch forced every `()Z` method to false, including `e()`/`n()` (157) and `d()`/`m()` (159), which are the Edge sign-in state and its negation → Sign-in and sign-out checks both reported false → Detect methods that only call `EdgeAccountManager.b().l()Z`, skip them and their single-reference negations; 13 flags remain disabled, 2 helpers preserved.
-
+- [2026-11-29] `Matcher.appendReplacement(StringBuilder, ...)` in the VPN extension compiles against android.jar 36 but is API 34+ → NoSuchMethodError on Android 10-13 → Use `StringBuffer`; check extension code with `javac --release 8` (java.* APIs Android 10 has).

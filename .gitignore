@@ -49,3 +49,6 @@ audit.md
 
 # APKM bundles
 *.apkm
+
+# The pinned usque build the "In-browser VPN" patch bundles (see .github/workflows/build-libusque.yml).
+!patches/src/main/resources/edgevpn/arm64-v8a/libusque.so

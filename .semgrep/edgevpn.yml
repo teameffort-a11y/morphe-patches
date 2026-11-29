@@ -1,0 +1,67 @@
+# Project Semgrep rules for the extension code that runs inside Edge
+# (adapted from rethink-app-masque's .semgrep/aurora-android.yml).
+# Run locally:  semgrep --metrics=off --config .semgrep/ extensions patches/src
+# Silence a reviewed finding with:  // nosemgrep: <rule-id> -- <reason>
+rules:
+  - id: edgevpn-log-sensitive
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Possible secret in a log line. Never log keys, tokens, passwords or whole
+      WireGuard/WARP configs (MASVS-STORAGE-2; CERT FIO13-J).
+    # Fires when a concatenated value's name looks secret, e.g. `+ privateKey`, `+ bundle`.
+    pattern-regex: '(VpnLog|Log)\.[viwde]\([^;\n]*\+\s*[A-Za-z_.]*(?i:privatekey|private_key|password|secret|token|presharedkey|bundle|keys)[A-Za-z_]*\s*[+,)]'
+    metadata: { cwe: "CWE-532", owasp_masvs: "MASVS-STORAGE-2" }
+
+  - id: edgevpn-secret-in-argv
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Key material on a process command line is readable from /proc by the same UID.
+      Pass keys through stdin (--secrets-stdin) or a wiped scratch file.
+    pattern-regex: 'ProcessBuilder\([^)]*(?i:private_?key|bundle|keys)\b'
+    metadata: { cwe: "CWE-214", owasp_masvs: "MASVS-STORAGE-2" }
+
+  - id: edgevpn-shell-exec
+    languages: [java]
+    severity: ERROR
+    message: Do not run commands through a shell; build argv explicitly (command injection).
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern-regex: 'ProcessBuilder\(\s*"(/system/bin/)?sh"'
+    metadata: { cwe: "CWE-78", owasp_masvs: "MASVS-CODE-4" }
+
+  - id: edgevpn-trust-all-tls
+    languages: [java, kotlin]
+    severity: ERROR
+    message: TLS certificate or hostname verification disabled.
+    pattern-either:
+      - pattern-regex: 'checkServerTrusted\([^)]*\)\s*(throws [\w.]+\s*)?\{\s*\}'
+      - pattern-regex: 'ALLOW_ALL_HOSTNAME_VERIFIER'
+      - pattern-regex: 'setHostnameVerifier\(\s*\([^)]*\)\s*->\s*true'
+    metadata: { cwe: "CWE-295", owasp_masvs: "MASVS-NETWORK-1" }
+
+  - id: edgevpn-world-accessible-files
+    languages: [java, kotlin]
+    severity: ERROR
+    message: World-readable/writable file mode. Keep app data private (MASVS-STORAGE-1).
+    pattern-either:
+      - pattern-regex: 'MODE_WORLD_(READABLE|WRITEABLE)'
+      - pattern-regex: 'setReadable\(\s*true\s*,\s*false\s*\)'
+    metadata: { cwe: "CWE-276", owasp_masvs: "MASVS-STORAGE-1" }
+
+  - id: edgevpn-proxy-bind-all
+    languages: [java, kotlin]
+    severity: ERROR
+    message: >-
+      The SOCKS proxy must bind to 127.0.0.1 only; 0.0.0.0 would open the tunnel to
+      the whole Wi-Fi network.
+    pattern-regex: '"-b\s+0\.0\.0\.0|--bind\s+0\.0\.0\.0|"0\.0\.0\.0"'
+    metadata: { cwe: "CWE-1327", owasp_masvs: "MASVS-NETWORK-1" }
+
+  - id: edgevpn-mutable-pending-intent
+    languages: [java]
+    severity: WARNING
+    message: PendingIntent without FLAG_IMMUTABLE can be rewritten by the receiver.
+    pattern-regex: 'PendingIntent\.get(Activity|Service|Broadcast)\([^;]*\)(?![^;]*FLAG_IMMUTABLE)'
+    metadata: { cwe: "CWE-927", owasp_masvs: "MASVS-PLATFORM-1" }

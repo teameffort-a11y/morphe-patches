@@ -111,7 +111,7 @@ def main():
             data["version"] = target_version
             updated = True
         
-        expected_download_url = f"https://github.com/quantavil/edge-morphe-patches/releases/download/v{target_version}/patches-{target_version}.mpp"
+        expected_download_url = f"https://github.com/teameffort-a11y/morphe-patches/releases/download/v{target_version}/patches-{target_version}.mpp"
         if data.get("download_url") != expected_download_url:
             data["download_url"] = expected_download_url
             updated = True
@@ -119,8 +119,8 @@ def main():
         # Update description release markdown header and date
         desc = data.get("description", "")
         # Pattern matches: ## [X.Y.Z](url) (YYYY-MM-DD)
-        desc_pattern = r"## \[[0-9a-zA-Z.-]+\]\(https://github.com/quantavil/edge-morphe-patches/releases/tag/v[0-9a-zA-Z.-]+\) \(\d{4}-\d{2}-\d{2}\)"
-        new_desc_header = f"## [{target_version}](https://github.com/quantavil/edge-morphe-patches/releases/tag/v{target_version}) ({today_str})"
+        desc_pattern = r"## \[[0-9a-zA-Z.-]+\]\(https://github.com/teameffort-a11y/morphe-patches/releases/tag/v[0-9a-zA-Z.-]+\) \(\d{4}-\d{2}-\d{2}\)"
+        new_desc_header = f"## [{target_version}](https://github.com/teameffort-a11y/morphe-patches/releases/tag/v{target_version}) ({today_str})"
         
         if re.search(desc_pattern, desc):
             new_desc = re.sub(desc_pattern, new_desc_header, desc)
@@ -150,8 +150,8 @@ def main():
         with open(readme_path, "r") as f:
             content = f.read()
 
-        readme_pattern = r"\*\*\[v[0-9a-zA-Z.-]+\]\(https://github.com/quantavil/edge-morphe-patches/releases/tag/v[0-9a-zA-Z.-]+\)\*\*"
-        new_readme_tag = f"**[v{target_version}](https://github.com/quantavil/edge-morphe-patches/releases/tag/v{target_version})**"
+        readme_pattern = r"\*\*\[v[0-9a-zA-Z.-]+\]\(https://github.com/teameffort-a11y/morphe-patches/releases/tag/v[0-9a-zA-Z.-]+\)\*\*"
+        new_readme_tag = f"**[v{target_version}](https://github.com/teameffort-a11y/morphe-patches/releases/tag/v{target_version})**"
 
         if re.search(readme_pattern, content):
             updated_content = re.sub(readme_pattern, new_readme_tag, content)

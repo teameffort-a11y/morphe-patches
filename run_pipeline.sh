@@ -36,14 +36,14 @@ COMPAT_FILE="patches/src/main/kotlin/app/morphe/patches/all/misc/EdgeCompatibili
 
 if [ "$TARGET" = "canary" ]; then
     COMPAT_MARKER="EDGE_CANARY_COMPATIBILITY"
-    BASE_APKS=("edge_canary_base.apkm" "edge_canary_base.apk")
+    BASE_APKS=("browser_canary_base.apkm" "browser_canary_base.apk")
     PREFERRED_PACKAGE="com.microsoft.emmx.canary"
-    OUTPUT_PREFIX="edge-canary-patched"
+    OUTPUT_PREFIX="vela-browser-canary"
 else
     COMPAT_MARKER="EDGE_COMPATIBILITY"
-    BASE_APKS=("edge_base.apkm" "edge_base.apk")
+    BASE_APKS=("browser_base.apkm" "browser_base.apk")
     PREFERRED_PACKAGE="com.microsoft.emmx"
-    OUTPUT_PREFIX="edge-patched"
+    OUTPUT_PREFIX="vela-browser"
 fi
 
 # The Morphe CLI requires Java 21 or newer.
@@ -73,7 +73,7 @@ if [ -z "$JAVA_MAJOR" ] || [ "$JAVA_MAJOR" -lt 21 ]; then
 fi
 
 echo -e "${BLUE}==================================================${NC}"
-echo -e "${CYAN}🚀 Edge Morphe Patches: One-Click Build & Deploy (${TARGET})${NC}"
+echo -e "${CYAN}🚀 Vela Patches: One-Click Build & Deploy (${TARGET})${NC}"
 echo -e "${BLUE}==================================================${NC}"
 
 # 1. Check if ADB device is connected
@@ -129,7 +129,7 @@ fi
 # (broken ApkBundle.loadApkDirectory). Pass absolute paths until the bundled CLI includes 2.1.1.
 BASE_APK=$(realpath "$BASE_APK")
 
-echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates & news notifications)...${NC}"
+echo -e "\n${YELLOW}[4/5] Patching $BASE_APK (Telemetry, Copilot, Play Store updates, news notifications & In-browser VPN)...${NC}"
 
 if [ -n "$DEVICE_SERIAL" ]; then
     echo -e "${YELLOW}🗑️ Uninstalling previous Edge packages to prevent signature conflicts...${NC}"
@@ -154,6 +154,7 @@ set +e
     -e "Telemetry elimination" \
     -e "Copilot feature toggle" \
     -e "Disable news notifications" \
+    -e "In-browser VPN" \
     -p "$MPP_FILE" \
     -o "$OUTPUT_APK" \
     "$BASE_APK"
@@ -190,7 +191,7 @@ if [ -n "$DEVICE_SERIAL" ]; then
     echo -e "${CYAN}📱 Starting package: $PACKAGE_NAME${NC}"
     adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 
-    echo -e "${GREEN}🎉 Done! Edge has been launched on your device.${NC}"
+    echo -e "${GREEN}🎉 Done! The browser has been launched on your device.${NC}"
     echo -e "${GREEN}📁 Patched APK: $OUTPUT_APK${NC}"
 else
     echo -e "\n${YELLOW}[5/5] Skipping launch step (no device connected).${NC}"

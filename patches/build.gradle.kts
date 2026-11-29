@@ -2,12 +2,12 @@ group = "app.morphe"
 
 patches {
     about {
-        name = "Edge Morphe Patches"
-        description = "Microsoft Edge patches for Morphe"
-        source = "https://github.com/quantavil/edge-morphe-patches.git"
-        author = "quantavil"
-        contact = "https://github.com/quantavil"
-        website = "https://github.com/quantavil/edge-morphe-patches"
+        name = "Vela Patches"
+        description = "Patches for the com.microsoft.emmx Chromium browser on Android, with an in-browser VPN"
+        source = "https://github.com/teameffort-a11y/morphe-patches.git"
+        author = "teameffort-a11y"
+        contact = "https://github.com/teameffort-a11y"
+        website = "https://github.com/teameffort-a11y/morphe-patches"
         license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
     }
 }
