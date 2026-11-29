@@ -1,26 +1,21 @@
-# Builds the patched browser APK (all default patches, including "In-browser VPN"),
-# signs it (debug key by default) and attaches it to the GitHub Release.
+# Debug APK: builds the patched browser (original package com.microsoft.emmx, with the
+# "In-browser VPN" patch), signs it with a debug key, uploads it as a workflow
+# artifact and posts it on the Releases page of the patches version.
 #
 # Runs after every successful "Release" (new patches version), or by hand:
-#   Actions -> "Build patched APK" -> Run workflow.
-#
-# The debug-signed APK is attached to the GitHub Release of the patches version
-# (Releases page) and kept as a workflow artifact. Uncheck publish_release for an
-# artifact-only build.
+#   Actions -> "Debug APK" -> Run workflow.
 #
 # Setup (none required):
-#   1. Base APK (automatic): taken, in this order, from the `base_url` input, a
-#      release tagged `base-apk` (browser_base.apk / .apkm / .xapk, Canary:
-#      browser_canary_base.*), or, with nothing uploaded, upstream's published
-#      Edge 151 build (SHA-256 pinned) with the VPN and package-name patches
-#      added on top. Upload the unpatched current version for a full build.
-#   2. Signing (optional): without secrets the APK is signed with a debug key that
-#      is created once and kept in this repo's Actions cache, so builds keep the same
-#      signer and install over each other. GitHub evicts a cache entry unused for 7
-#      days; a new debug key then means uninstalling the app once before updating.
-#      For a permanent key, run "Generate release keystore" and save its four
-#      RELEASE_* secrets; they are used instead whenever they are set.
-name: Build patched APK
+#   - Base APK: taken, in this order, from the `base_url` input, a release tagged
+#     `base-apk` (browser_base.apk / .apkm / .xapk), or, with nothing uploaded,
+#     upstream's published Edge 151 build (SHA-256 pinned) with the VPN patch added.
+#   - Signing: a debug key created once and kept in this repo's Actions cache, so
+#     every build has the same signer and installs over the previous one. (GitHub
+#     drops a cache entry unused for 7 days; a new key then means one uninstall.)
+#     Set the four RELEASE_* secrets to sign with your own key instead.
+#   - The APK uses the original package, so it replaces Microsoft Edge from the
+#     Play Store: uninstall that one first (different signature).
+name: Debug APK
 
 on:
   workflow_run:
@@ -47,7 +42,7 @@ on:
         required: false
         type: string
       publish_release:
-        description: Attach the APK to the GitHub Release (Releases page)
+        description: Post the APK on the Releases page (it is always an artifact too)
         type: boolean
         default: true
 
@@ -55,7 +50,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: patched-apk-${{ inputs.channel || 'stable' }}
+  group: debug-apk-${{ inputs.channel || 'stable' }}
   cancel-in-progress: false
 
 env:
@@ -70,7 +65,7 @@ env:
 
 jobs:
   build:
-    name: Patch, sign and publish
+    name: Build, sign and publish the debug APK
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -224,24 +219,15 @@ jobs:
           if [ "${PATCH_MODE:-full}" = on-top ]; then version="$BASE_VERSION"; fi
           suffix=""; [ "$SIGNING" = debug ] && suffix="-debug"
           apks=""
-          # One build: the browser under its own package (app.vela.browser), next to the
-          # original app. Other variants: add "original" (original package) or "control"
-          # (no VPN / package-name patches, to isolate a base problem) to this list.
-          for variant in own; do
-            case "$variant" in
-              own) apk="$out-$version-arm64$suffix.apk" ;;
-              original) apk="$out-$version-arm64-edge-package$suffix.apk" ;;
-              control) apk="$out-$version-arm64-control$suffix.apk" ;;
-            esac
-            set --
+          # One build, original package (com.microsoft.emmx), with the In-browser VPN.
+          for variant in original; do
+            apk="$out-$version-arm64$suffix.apk"
             if [ "${PATCH_MODE:-full}" = on-top ]; then
-              # The prebuilt already has the other patches; add only ours (control: none).
-              set -- -f --exclusive
-              [ "$variant" != control ] && set -- "$@" -e "In-browser VPN"
-              [ "$variant" = own ] && set -- "$@" -e "Change package name"
+              # The prebuilt already has the other patches; add only the VPN.
+              set -- -f --exclusive -e "In-browser VPN"
             else
-              [ "$variant" != own ] && set -- -d "Change package name"
-              [ "$variant" = control ] && set -- "$@" -d "In-browser VPN"
+              # All default patches; never the package rename.
+              set -- -d "Change package name"
             fi
             echo "::group::$apk"
             java -Xmx6g -jar "$RUNNER_TEMP/morphe-cli.jar" patch "$@" \
@@ -260,7 +246,7 @@ jobs:
           echo "APK=$out-$version-arm64$suffix.apk" >> "$GITHUB_ENV"
           echo "EDGE_VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Verify the APKs
+      - name: Verify the APK
         run: |
           set -eu
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
@@ -292,14 +278,15 @@ jobs:
         with:
           subject-path: ${{ env.FILES }}
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload the artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.APK }}
           path: ${{ env.FILES }}
           if-no-files-found: error
           retention-days: 14
 
-      - name: Attach to the GitHub Release
+      - name: Post on the Releases page
         # workflow_run has no inputs: publish after every Release; by hand, follow the checkbox.
         if: env.TAG != 'none' && (github.event_name == 'workflow_run' || inputs.publish_release)
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
