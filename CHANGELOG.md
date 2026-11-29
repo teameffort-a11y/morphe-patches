@@ -1,3 +1,10 @@
+## [1.1.4](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.3...v1.1.4) (2026-11-29)
+
+
+### Bug Fixes
+
+* Debug APK workflow, keep the original package name ([fab4f5c](https://github.com/teameffort-a11y/morphe-patches/commit/fab4f5c9ef029ee110b28501a98fe7fff3da7143))
+
 ## [1.1.3](https://github.com/teameffort-a11y/morphe-patches/compare/v1.1.2...v1.1.3) (2026-11-29)
 
 

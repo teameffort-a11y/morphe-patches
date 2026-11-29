@@ -18,7 +18,7 @@
 ---
 
 ## 🩹 Patches<!-- PATCHES_START -->
-> **[v1.1.3](https://github.com/teameffort-a11y/morphe-patches/releases/tag/v1.1.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;10 patches total
+> **[v1.1.4](https://github.com/teameffort-a11y/morphe-patches/releases/tag/v1.1.4)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;10 patches total
 <details open>
 <summary>📦 Microsoft Edge&nbsp;&nbsp;•&nbsp;&nbsp;5 patches</summary>
 <br>
